@@ -4,10 +4,12 @@ mark, Urbanist + Space Mono, and a crisp violet-to-blue QR with the Kleros mark 
 
     python3 qr/make_qr.py                      # https://devcon.kleros.io
     python3 qr/make_qr.py https://other.url    # any other address
-    python3 qr/make_qr.py --qr-art=path.png    # use a designed QR image instead of drawing one
+    python3 qr/make_qr.py --qr-art=qr/art/devcon-qr-art.png   # use a designed QR image instead of drawing one
                                                # (it must scan to the address; the self-check fails otherwise)
+    python3 qr/make_qr.py --print-config       # what the posters will say and where they go, as JSON; draws nothing
+    python3 qr/make_qr.py --out=/tmp/posters   # another folder, for a trial run that keeps qr/ as it is
 
-A second poster set (the Curate game) uses three more flags. Without them the output is the check-in set, unchanged:
+A second poster set (the Curate game) uses three more flags. Without them the output is the check-in set:
     --name=curate-kleros-qr                    # file prefix instead of devcon-kleros-qr (a-z, 0-9 and - only)
     --headline="Play Kleros Curate"            # top line instead of "Check in with Kleros"
     --perk="Catch the fakes in 60 s, win merch"   # pill line instead of "Claim your limited-edition merch"
@@ -15,28 +17,32 @@ A second poster set (the Curate game) uses three more flags. Without them the ou
     python3 qr/make_qr.py https://devcon.kleros.io/curate/ --name=curate-kleros-qr \\
         --headline="Play Kleros Curate" --perk="Catch the fakes in 60 s, win merch"
 
-The footer line is read from the site (<div class="tagline"> in site/index.html), so the poster always says
-what the site says: rerun this script after changing it.
+The edition badge, the slogan and the footer keywords come from site/config.js (edition, city, slogan, tagline),
+so the posters say what the site says. The address stays the same, but the badge names the edition: make and
+print a new set for each Devcon, after updating config.js.
 
-Writes into qr/ (with --name=, that prefix replaces devcon-kleros-qr in every file name):
+Writes into qr/<event>/, the event from config.js in lowercase with dashes (qr/devcon-ix-<city>/, say), so each
+edition keeps its own set. With --name=, that prefix replaces devcon-kleros-qr in every file name:
   devcon-kleros-qr-poster.png   1800x2400 portrait card (6x8 in at 300 dpi) for a table stand
   devcon-kleros-qr-poster-a4.png/.pdf   the same poster on A4 (2480x3508 at 300 dpi), PDF ready to print
   devcon-kleros-qr-square.png   1500x1500 sticker / social square
   devcon-kleros-qr-plain.png    QR only on white, for designers to drop into other artwork
   devcon-kleros-qr-plain.svg    QR only, vector, same styling, for large-format print
 
-The address is the same every year (devcon.kleros.io), so these can be reprinted as-is.
 Fonts are bundled in qr/fonts (SIL Open Font License).
 Needs: pip install "qrcode[pil]" (and opencv-python-headless + zxing-cpp to self-check scanning).
 """
-import html
+import json
 import os
 import re
 import sys
 
-import qrcode
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
-
+if "--help" in sys.argv or "-h" in sys.argv:
+    sys.exit(__doc__)
+# An unknown flag stops here rather than redrawing the posters in qr/.
+for a in sys.argv[1:]:
+    if a.startswith("-") and a != "--print-config" and a.split("=", 1)[0] not in ("--qr-art", "--name", "--out", "--headline", "--perk"):
+        sys.exit("unknown option %s (see --help)" % a)
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 URL = ARGS[0] if ARGS else "https://devcon.kleros.io"
 QR_ART = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--qr-art=")), "")
@@ -47,6 +53,43 @@ if not re.fullmatch(r"[a-z0-9-]+", NAME):   # a bare prefix: no paths, spaces or
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "..", "site", "assets")   # the flat Kleros mark, shared with the site
 FONTS = os.path.join(HERE, "fonts")
+CONFIG = os.path.join(HERE, "..", "site", "config.js")
+
+
+def js_text(s):
+    """The text of a single-quoted JS string literal (backslash escapes undone)."""
+    def esc(m):
+        e = m.group(1)
+        return chr(int(e[1:], 16)) if e[0] == "u" and len(e) == 5 else {"n": "\n", "t": "\t"}.get(e, e)
+    return re.sub(r"\\(u[0-9a-fA-F]{4}|.)", esc, s)
+
+
+def site_config():
+    """edition, city, slogan and tagline, from their one-line forms in site/config.js (no JS engine needed)."""
+    src = open(CONFIG, encoding="utf-8").read()
+    lit = r"'((?:[^'\\]|\\.)*)'"
+    out = {}
+    for key in ("edition", "city", "slogan"):
+        m = re.search(r"^  %s: %s," % (key, lit), src, re.M)
+        if not m:
+            sys.exit("site/config.js has no one-line %s: '...' (2-space indent, single quotes)" % key)
+        out[key] = js_text(m.group(1))
+    m = re.search(r"^  tagline: \[(.*)\],", src, re.M)
+    if not m:
+        sys.exit("site/config.js has no one-line tagline: ['...', '...']")
+    out["tagline"] = [js_text(t) for t in re.findall(lit, m.group(1))]
+    return out
+
+
+CFG = site_config()
+SLUG = re.sub(r"[^a-z0-9]+", "-", (CFG["edition"] + " " + CFG["city"]).lower()).strip("-")
+OUT = os.path.abspath(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--out=")), os.path.join(HERE, SLUG)))
+if "--print-config" in sys.argv:
+    print(json.dumps(dict(CFG, out=os.path.relpath(OUT, os.path.join(HERE, ".."))), ensure_ascii=False))
+    sys.exit(0)
+
+import qrcode
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 # Same tokens as index.html
 NIGHT, NIGHT_2, DUSK = (15, 10, 46), (29, 16, 80), (52, 24, 112)
@@ -62,6 +105,7 @@ EYE_R = (0.45, 0.22, 0.32)
 HEADLINE = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--headline=")), "Check in with Kleros")
 PERK = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--perk=")), "Claim your limited-edition merch")
 DOMAIN = re.sub(r"^https?://", "", URL).rstrip("/")
+BADGE = f"{CFG['edition']} · {CFG['city']}".upper()   # the edition badge in the site header
 
 
 def urbanist(size, weight="ExtraBold"):
@@ -491,15 +535,13 @@ def framed_qr_card(img, x0, y0, card, qr):
 
 
 def site_tagline():
-    """The site's footer line, from <div class="tagline"> in site/index.html: [(text, colour)]. Like on the
-    site, the keywords are white, the <b> one gold and the dots between them muted."""
-    page = open(os.path.join(HERE, "..", "site", "index.html"), encoding="utf-8").read()
-    inner = re.search(r'<div class="tagline">(.*?)</div>', page, re.S).group(1)
+    """The site's footer line, from tagline in site/config.js: [(text, colour)]. Like on the site, the keywords
+    are white, the last one gold and the dots between them muted."""
     parts = []
-    for i, seg in enumerate(inner.split("·")):
+    for i, word in enumerate(CFG["tagline"]):
         if i:
             parts.append(("  ·  ", MUTED))
-        parts.append((html.unescape(re.sub(r"<[^>]+>", "", seg)).strip().upper(), GOLD if "<b>" in seg else WHITE))
+        parts.append((word.strip().upper(), GOLD if i == len(CFG["tagline"]) - 1 else WHITE))
     return parts
 
 
@@ -528,11 +570,11 @@ def poster(W=1800, H=2400):
     deco_frame(img, s(46), s(102))
 
     ww, wh = white_wordmark(img, s(150), s(125), s(330))
-    badge(img, W - s(150), s(125) + wh / 2, "DEVCON VIII · MUMBAI", urbanist(s(34), "Bold"))
+    badge(img, W - s(150), s(125) + wh / 2, BADGE, urbanist(s(34), "Bold"))
 
     y = gradient_gem(img, W / 2, s(285) + extra * 0.25, s(205))
     y += extra * 0.1
-    centered(img, y + s(40), "TRUST AT MACHINE SPEED", urbanist(s(40), "Bold"), GOLD, tracking=7 * k)
+    centered(img, y + s(40), CFG["slogan"].upper(), urbanist(s(40), "Bold"), GOLD, tracking=7 * k)
     gradient_headline(img, y + s(105), HEADLINE, urbanist(s(146)))
     y = perk_pill(img, int(y + s(320) + extra * 0.1), PERK, urbanist(s(48), "SemiBold"))
     card, qr = s(1030), s(850)
@@ -552,7 +594,7 @@ def square():
         float_mark(img, cx, cy, w, colour, a, ang)
     deco_frame(img, 38, 86)
     ww, wh = white_wordmark(img, 115, 95, 260)
-    badge(img, W - 115, 95 + wh / 2, "DEVCON VIII · MUMBAI", urbanist(28, "Bold"))
+    badge(img, W - 115, 95 + wh / 2, BADGE, urbanist(28, "Bold"))
     gradient_headline(img, 200, HEADLINE, urbanist(112))
     y = perk_pill(img, 362, PERK, urbanist(38, "SemiBold"))
     card, qr = 820, 676
@@ -567,7 +609,7 @@ def square():
 def plain():
     img = Image.new("RGBA", (2000, 2000), WHITE + (255,))
     img.alpha_composite(qr_image(1700), (150, 150))   # 150px white margin as quiet zone
-    write_svg(os.path.join(HERE, NAME + "-plain.svg"))
+    write_svg(os.path.join(OUT, NAME + "-plain.svg"))
     return img.convert("RGB")
 
 
@@ -655,13 +697,14 @@ def self_check(paths):
 
 
 if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
     out = []
     for name, fn in (("poster", poster), ("poster-a4", lambda: poster(2480, 3508)), ("square", square), ("plain", plain)):
-        p = os.path.join(HERE, f"{NAME}-{name}.png")
+        p = os.path.join(OUT, f"{NAME}-{name}.png")
         im = fn()
         im.save(p, dpi=(300, 300))
         if name == "poster-a4":
             im.save(p[:-4] + ".pdf", resolution=300)
         out.append(p)
-    print("encoded:", URL)
+    print("encoded:", URL, "into", os.path.relpath(OUT, os.path.join(HERE, "..")))
     self_check(out)

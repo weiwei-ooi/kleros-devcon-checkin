@@ -5,3 +5,4 @@ public/
 *.xlsx
 __pycache__/
 dist/
+tests/.www/

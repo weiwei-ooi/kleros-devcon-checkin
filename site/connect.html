@@ -40,30 +40,40 @@
   .card { background: var(--paper); border-radius: 22px; padding: 26px 22px 22px; box-shadow: 0 24px 60px rgba(5, 0, 25, .45); border-top: 4px solid var(--gold); }
   .kicker { font-size: 11.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); margin: 0 0 8px; }
   h1 { font-family: Urbanist, Inter, sans-serif; font-size: 30px; line-height: 1.1; margin: 0 0 10px; color: var(--ink); text-wrap: balance; }
+  h1:focus { outline: none; }
   .lede { margin: 0 0 18px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
   .prefill { margin: -6px 0 16px; padding: 9px 12px; border-radius: 10px; background: var(--gold-soft); color: #6b4c10; font-size: 13px; }
   form { display: grid; gap: 14px; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
-  .field { display: grid; gap: 6px; min-width: 0; }
+  .field { display: grid; gap: 6px; min-width: 0; align-content: start; }
   label, .label { font-size: 13.5px; font-weight: 600; color: var(--ink); }
   .req { color: var(--kleros-2); margin-left: 2px; }
-  .opt { font-weight: 400; color: #8a82a8; }
-  input, textarea {
-    width: 100%; font: 15px Inter, system-ui, sans-serif; color: var(--ink); background: #fff;
+  input, textarea, select {
+    width: 100%; font: 16px Inter, system-ui, sans-serif; color: var(--ink); background-color: #fff;
     border: 1.5px solid var(--line); border-radius: 12px; padding: 11px 12px; outline: none; transition: border-color .15s, box-shadow .15s;
   }
+  select {
+    -webkit-appearance: none; appearance: none; padding-right: 36px; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234a4170' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center; background-size: 16px;
+  }
   textarea { min-height: 84px; resize: vertical; line-height: 1.45; }
-  input:focus, textarea:focus { border-color: var(--kleros-2); box-shadow: 0 0 0 3px rgba(144, 19, 254, .14); }
+  input:focus, textarea:focus, select:focus { border-color: var(--kleros-2); box-shadow: 0 0 0 3px rgba(144, 19, 254, .14); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip {
     font: 600 13.5px Inter, system-ui, sans-serif; color: var(--ink-2); background: #fff; border: 1.5px solid var(--line);
     border-radius: 999px; padding: 8px 13px; cursor: pointer; transition: all .15s;
   }
   .chip[aria-pressed="true"] { background: var(--kleros); border-color: var(--kleros); color: #fff; }
+  .suggest {
+    justify-self: start; text-align: left; border: 0; border-radius: 10px; padding: 8px 12px; cursor: pointer;
+    font: 13px Inter, system-ui, sans-serif; color: #6b4c10; background: var(--gold-soft);
+  }
+  .suggest b { font-weight: 700; }
   .error { display: none; color: var(--danger); font-size: 12.5px; }
   .field.invalid .error { display: block; }
-  .field.invalid input, .field.invalid textarea { border-color: var(--danger); }
+  .field.invalid input, .field.invalid textarea, .field.invalid select { border-color: var(--danger); }
   button.send {
     margin-top: 4px; width: 100%; border: 0; border-radius: 14px; padding: 15px 18px; cursor: pointer;
     font: 700 16px Urbanist, Inter, sans-serif; color: #fff; background: var(--ink); letter-spacing: .01em;
@@ -71,12 +81,32 @@
   button.send:hover { background: #2a1d60; }
   button.send:disabled { opacity: .6; cursor: default; }
   .fine { margin: 2px 0 0; font-size: 12px; color: #8a82a8; line-height: 1.5; text-align: center; }
-  .done { text-align: center; padding: 8px 4px 4px; }
+  .privacy { margin: 0 4px; font-size: 12px; color: #8a82a8; line-height: 1.5; }
+  .privacy summary { cursor: pointer; text-align: center; text-decoration: underline; text-underline-offset: 3px; list-style: none; }
+  .privacy summary::-webkit-details-marker { display: none; }
+  .privacy p { margin: 8px 0 0; }
+  .privacy b { color: var(--ink-2); font-weight: 600; }
+  .done { text-align: center; padding-bottom: 26px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .done .tick { width: 54px; height: 54px; border-radius: 50%; margin: 0 auto 14px; display: grid; place-items: center; background: #e5f6ef; color: var(--ok); font-size: 28px; }
   .done h1 { font-size: 28px; }
   .done p { color: var(--ink-2); line-height: 1.55; margin: 0 0 14px; }
   .done a { display: inline-block; margin-top: 4px; color: var(--kleros); font-weight: 600; text-decoration: none; }
   .status { font-size: 12.5px; color: #8a82a8; margin-top: 6px; }
+  /* Closed: the Luma card is the one dark block on the paper, so it reads as the main action. */
+  .luma { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 4px 0 22px; padding: 15px 18px; border-radius: 16px; background: var(--ink); color: #fff; text-decoration: none; }
+  .luma b { display: block; font: 700 16px Urbanist, Inter, sans-serif; }
+  .luma small { display: block; margin-top: 2px; font-size: 12.5px; color: #cfc4f2; }
+  .luma i { font-style: normal; font-size: 20px; color: var(--gold); }
+  .luma:hover { background: #2a1d60; }
+  .socials-title { font-size: 13.5px; font-weight: 600; margin: 0 0 10px; color: var(--ink); }
+  .links { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .links a {
+    display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 12px; text-decoration: none;
+    color: var(--ink); font-weight: 600; font-size: 14px; background: #fff; border: 1.5px solid var(--line);
+  }
+  .links a:hover { border-color: var(--kleros-2); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -86,7 +116,7 @@
     <a href="./" id="back">Booth check-in →</a>
   </header>
 
-  <section class="card" id="form-card">
+  <section class="card" id="form-card" hidden>
     <p class="kicker" id="kicker">Kleros team</p>
     <h1>Connect with the Kleros team</h1>
     <p class="lede">Building something, or exploring Kleros for your product? Tell us a little, and the right person from the team will follow up after Devcon.</p>
@@ -97,169 +127,98 @@
         <div class="field" data-f="name">
           <label for="name">Your name<span class="req">*</span></label>
           <input id="name" type="text" autocomplete="name" autocapitalize="words" required>
-          <div class="error">Please add your name.</div>
+          <div class="error" id="name-error">Please add your name.</div>
         </div>
         <div class="field" data-f="company">
           <label for="company">Company or project<span class="req">*</span></label>
           <input id="company" type="text" autocomplete="organization" required>
-          <div class="error">Please add your company or project.</div>
+          <div class="error" id="company-error">Please add your company or project.</div>
         </div>
       </div>
       <div class="row">
         <div class="field">
-          <label for="position">Your role <span class="opt">(optional)</span></label>
-          <input id="position" type="text" autocomplete="organization-title">
+          <label for="position">Your role</label>
+          <select id="position"><option value="">Choose One</option></select>
         </div>
         <div class="field" data-f="email">
           <label for="email">Email<span class="req">*</span></label>
-          <input id="email" type="email" autocomplete="email" inputmode="email" required>
+          <input id="email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" required>
+          <button class="suggest" type="button" id="email-suggest" hidden></button>
           <div class="error" id="email-error">Please add your email.</div>
         </div>
       </div>
       <div class="row">
         <div class="field">
-          <label for="telegram">Telegram <span class="opt">(optional)</span></label>
-          <input id="telegram" type="text" placeholder="@handle" autocapitalize="off">
+          <label for="telegram">Telegram</label>
+          <input id="telegram" type="text" placeholder="@handle" autocapitalize="off" spellcheck="false">
         </div>
-        <div class="field">
-          <label for="linkedin">LinkedIn <span class="opt">(optional)</span></label>
-          <input id="linkedin" type="text" placeholder="linkedin.com/in/…" autocapitalize="off">
+        <div class="field" data-f="linkedin">
+          <label for="linkedin">LinkedIn</label>
+          <input id="linkedin" type="text" placeholder="linkedin.com/in/…" autocapitalize="off" spellcheck="false">
+          <div class="error" id="linkedin-error">Use your profile link, like linkedin.com/in/your-name</div>
         </div>
       </div>
 
       <div class="field" data-f="topics">
-        <span class="label">What would you like to talk about?<span class="req">*</span></span>
-        <div class="chips" id="topics" data-multi="1"></div>
-        <div class="error">Pick at least one.</div>
+        <span class="label" id="topics-label">What would you like to talk about?<span class="req">*</span></span>
+        <div class="chips" id="topics" role="group" aria-labelledby="topics-label"></div>
+        <div class="error" id="topics-error">Pick at least one.</div>
       </div>
       <div class="field" data-f="project">
         <label for="project">What are you building, and where could Kleros help?<span class="req">*</span></label>
         <textarea id="project" maxlength="600" placeholder="e.g. An agent marketplace that needs a way to settle failed jobs"></textarea>
-        <div class="error">A line or two is plenty.</div>
+        <div class="error" id="project-error">A line or two is plenty.</div>
+      </div>
+      <div class="field" data-f="link">
+        <label for="link">Project or company link<span class="req">*</span></label>
+        <input id="link" type="url" inputmode="url" maxlength="300" placeholder="company.com" autocapitalize="off" spellcheck="false">
+        <div class="error" id="link-error">Add a link, like company.com or your project’s GitHub.</div>
+      </div>
+      <div class="field" data-f="timing">
+        <span class="label" id="timing-label">Timing<span class="req">*</span></span>
+        <div class="chips" id="timing" role="group" aria-labelledby="timing-label"></div>
+        <div class="error" id="timing-error">Pick one.</div>
       </div>
       <div class="field">
-        <span class="label">Timing</span>
-        <div class="chips" id="timing"></div>
+        <span class="label" id="reach-label">Best way to reach you</span>
+        <div class="chips" id="reach" role="group" aria-labelledby="reach-label"></div>
       </div>
       <div class="field">
-        <span class="label">Best way to reach you</span>
-        <div class="chips" id="reach"></div>
-      </div>
-      <div class="field">
-        <label for="met">Who did you talk to at the booth? <span class="opt">(optional)</span></label>
+        <label for="met">Who did you talk to at the booth?</label>
         <input id="met" type="text" placeholder="Their name">
       </div>
 
       <button class="send" type="submit" id="send">Send to the Kleros team</button>
-      <p class="fine">Only the Kleros team sees this. Never sold or shared. Ask us to see or delete it any time: <span id="contact"></span>.</p>
+      <p class="fine"><span class="req">*</span> Required. Your details go to the Kleros team only. Never sold or shared.</p>
+      <details class="privacy" id="privacy">
+        <summary>How your details are used</summary>
+      </details>
     </form>
+    <p class="sr-only" id="form-status" role="status"></p>
   </section>
 
   <section class="card done" id="done-card" hidden>
     <div class="tick" aria-hidden="true">✓</div>
-    <h1 id="done-title">Thanks!</h1>
+    <h1 id="done-title" tabindex="-1">Thanks!</h1>
     <p id="done-text"></p>
-    <p class="status" id="status"></p>
+    <p class="status" id="status" role="status"></p>
     <a href="./" id="done-link">Check in for booth merch →</a>
+  </section>
+
+  <section class="card" id="closed-card" hidden>
+    <p class="kicker" id="closed-kicker">Kleros</p>
+    <h1 id="closed-title" tabindex="-1">The Connect form is closed</h1>
+    <p class="lede" id="closed-text"></p>
+    <a class="luma" id="luma-cta" href="#" target="_blank" rel="noopener">
+      <span><b id="luma-label"></b><small id="luma-name"></small></span><i aria-hidden="true">→</i>
+    </a>
+    <h2 class="socials-title" id="socials-title"></h2>
+    <ul class="links" id="socials"></ul>
   </section>
 </main>
 
 <script src="config.js"></script>
-<script>
-(function () {
-  var CFG = window.KLEROS_BOOTH_CONFIG || {}, ENDPOINT = CFG.endpoint || '';
-  var K_SELF = 'kleros_devcon_self', K_QUEUE = 'kleros_devcon_connect_queue';
-  var TOPICS = ['Using Kleros in my product', 'A pilot or test case', 'Partnership', 'Speaking, research or media', 'Something else'];
-  var TIMING = ['Ready now', 'In the next 3 months', 'Just exploring'];
-  var REACH = ['Email', 'Telegram', 'A call'];
-  function $(id) { return document.getElementById(id); }
-  function store(k, v) {
-    try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; }
-  }
-  $('contact').textContent = CFG.privacyContact || 'the Kleros team';
-  if (CFG.edition) $('kicker').textContent = 'Kleros team · ' + CFG.edition + (CFG.city ? ' ' + CFG.city : '');
-
-  // Chips: `multi` toggles any number, otherwise one at a time (tap again to clear).
-  function chips(box, list, multi) {
-    list.forEach(function (t) {
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'chip'; b.textContent = t; b.setAttribute('aria-pressed', 'false');
-      b.onclick = function () {
-        var on = b.getAttribute('aria-pressed') !== 'true';
-        if (!multi) box.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', 'false'); });
-        b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        if (box.id === 'topics') setInvalid('topics', false);
-      };
-      box.appendChild(b);
-    });
-  }
-  function picked(box) { return [].slice.call(box.querySelectorAll('.chip[aria-pressed="true"]')).map(function (c) { return c.textContent; }); }
-  chips($('topics'), TOPICS, true); chips($('timing'), TIMING, false); chips($('reach'), REACH, false);
-
-  // Already checked in on this phone: start from what they gave us there.
-  var me = store(K_SELF);
-  if (me && me.email) {
-    $('name').value = me.name || ''; $('company').value = me.company || ''; $('position').value = me.position || '';
-    $('email').value = me.email || ''; $('telegram').value = me.telegram ? '@' + String(me.telegram).replace(/^@/, '') : ''; $('linkedin').value = me.linkedin || '';
-    $('prefill').hidden = false;
-    $('back').textContent = 'Back to your ticket →';
-  }
-
-  function setInvalid(f, on) { var el = document.querySelector('[data-f="' + f + '"]'); if (el) el.classList.toggle('invalid', on); }
-  ['name', 'company', 'email', 'project'].forEach(function (f) { $(f).addEventListener('input', function () { setInvalid(f, false); }); });
-
-  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
-
-  // Offline-safe like the check-in: requests wait on the phone until the backend confirms them.
-  var busy = false;
-  function flush() {
-    var q = store(K_QUEUE) || [];
-    if (!ENDPOINT || busy || !q.length) return Promise.resolve(q.length);
-    busy = true;
-    return q.reduce(function (p, d) {
-      return p.then(function () {
-        return fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(d), keepalive: true })
-          .then(function (r) { return r.json(); })
-          .then(function (res) { if (res && res.ok) store(K_QUEUE, (store(K_QUEUE) || []).filter(function (x) { return x.rid !== d.rid; })); })
-          .catch(function () {});
-      });
-    }, Promise.resolve()).then(function () { busy = false; return (store(K_QUEUE) || []).length; });
-  }
-  function showStatus(left) {
-    $('status').textContent = !ENDPOINT ? 'Demo mode: saved on this device only.' : left ? 'Saved on your phone. It sends as soon as you’re online.' : 'Sent.';
-  }
-  window.addEventListener('online', function () { flush().then(showStatus); });
-  flush();
-
-  $('form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var d = {
-      action: 'connect', rid: uid(),
-      name: $('name').value.trim(), company: $('company').value.trim(), position: $('position').value.trim(),
-      email: $('email').value.trim(), telegram: $('telegram').value.trim().replace(/^@/, ''), linkedin: $('linkedin').value.trim(),
-      topics: picked($('topics')), project: $('project').value.trim(), timing: picked($('timing'))[0] || '', reach: picked($('reach'))[0] || '',
-      met: $('met').value.trim(), checkin: me && me.ticket ? me.ticket : ''
-    };
-    var first = null, check = function (f, bad) { setInvalid(f, bad); if (bad && !first) first = f; };
-    check('name', !d.name); check('company', !d.company);
-    $('email-error').textContent = d.email ? 'That email looks off. Mind checking it?' : 'Please add your email.';
-    check('email', !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email));
-    check('topics', !d.topics.length); check('project', !d.project);
-    if (first) { document.querySelector('[data-f="' + first + '"]').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-
-    $('send').disabled = true; $('send').textContent = 'Sending…';
-    var q = store(K_QUEUE) || []; q.push(d); store(K_QUEUE, q);
-    var firstName = d.name.split(/\s+/)[0];
-    $('done-title').textContent = 'Thanks, ' + firstName + '!';
-    $('done-text').textContent = 'It’s with the Kleros team. ' + (d.met ? d.met + ' or someone else from the team' : 'Someone from the team') +
-      ' will reach out' + (d.reach === 'Telegram' && d.telegram ? ' on Telegram' : d.reach === 'A call' ? ' to set up a call' : ' by email') + ' after Devcon.';
-    if (me && me.ticket) { $('done-link').textContent = 'Back to your ticket →'; }
-    $('form-card').hidden = true; $('done-card').hidden = false;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    $('status').textContent = 'Sending…';
-    flush().then(showStatus);
-  });
-})();
-</script>
+<script src="matching.js"></script>
+<script src="connect.js"></script>
 </body>
 </html>
