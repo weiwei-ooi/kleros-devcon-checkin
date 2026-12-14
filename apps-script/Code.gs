@@ -35,6 +35,7 @@
  *   {action:'kiosk', key}                       checks a kiosk token
  * Keyed actions work any time:
  *   {action:'leads', key}                       all leads (DASHBOARD_KEY)
+ *   {action:'redeem', id}                       the hold-to-redeem button on the visitor's ticket: merch given
  *   {action:'merch', key, id, value}            merch desk: merch given (DASHBOARD_KEY)
  *   {action:'hot', key, id, by}                 staff flag someone they talked to (DASHBOARD_KEY)
  *   {action:'queue', key, limit}                leads waiting for research (AGENT_KEY or DASHBOARD_KEY)
@@ -714,7 +715,7 @@ function list_(v) {
 }
 
 // Visitor actions run only while EVENT_STATUS is open. Keyed actions run any time.
-var VISITOR_ACTIONS = { '': checkIn_, verify: verify_, connect: connect_, kiosk: kiosk_ };
+var VISITOR_ACTIONS = { '': checkIn_, verify: verify_, connect: connect_, kiosk: kiosk_, redeem: redeem_ };
 var KEYED_ACTIONS = { leads: allLeads_, merch: merchDesk_, hot: hotLead_, queue: queue_, enrich: enrich_ };
 
 function doGet() {
@@ -906,7 +907,7 @@ function claimed_(m) {
 // What the page shows for one Leads row.
 function state_(m) {
   var t = tier_(m);
-  return { ok: true, tier: t.name, tierIndex: t.index, claimed: claimed_(m),
+  return { ok: true, tier: t.name, tierIndex: t.index, claimed: claimed_(m), given: m['Merch given'] === true || m['Merch given'] === 'TRUE',
     telegram: TG_STATE[m['Telegram check']] || (tgConfig_() ? '' : 'offline'), telegramUser: String(m['Telegram account'] || ''),
     steps: done_(m) };
 }
@@ -962,6 +963,26 @@ function merchDesk_(d) {
       n['Merch given'] = giving;
     });
     return { ok: true, tier: m['Tier'] || '', claim: m['Claim'] || '' };
+  });
+}
+
+/**
+ * Redeem: the button on the visitor's own ticket, held down by the booth staff as they hand the merch over. No key:
+ * pressing it only ever costs the visitor their own merch, so there is nothing to gain from pressing it yourself.
+ * Same rules as the merch desk: never on an Already claimed check-in; a Check at booth one becomes Claimed.
+ */
+function redeem_(d) {
+  return withLock_(30000, function () {
+    var sh = leadsSheet_(), row = rowById_(sh, d.id);
+    require_(row > 0, 'ticket not found');
+    var m = rowObj_(sh, row);
+    if (m['Merch given'] === true || m['Merch given'] === 'TRUE') return state_(m);   // pressed twice: already done
+    require_(m['Claim'] !== 'Already claimed', 'Already claimed: this person got merch on another check-in.');
+    m = editRow_(sh, row, function (n) {
+      if (n['Claim'] === 'Check at booth') n['Claim'] = 'Claimed';
+      n['Merch given'] = true;
+    });
+    return state_(m);
   });
 }
 
@@ -1227,7 +1248,7 @@ function tgUpdate_(cfg, sh, u) {
       r['Claim'] = 'Already claimed'; r['Claim reason'] = 'telegram'; r['Duplicate of'] = text_(used);
       if (r['Research status'] === 'Pending') r['Research status'] = 'Skip';
     });
-    if (used) return { say: 'This Telegram account already unlocked a check-in at the Kleros booth. One merch per person!', changed: true };
+    if (used) return { say: 'This Telegram account already unlocked a check-in at the Kleros booth. Come say hi and tell us what you’re building!', changed: true };
     if (check === 'Check failed') return { say: 'I couldn’t check the Kleros group just now. Try again in a minute, or ask the Kleros team at the booth.',
       keyboard: [[{ text: 'Try again', callback_data: 'check' }]], changed: true };
     if (check === 'Joined') return { say: '✅ You’re in the Kleros group, thanks for joining! Switch back to your browser: your merch tier updates by itself.', changed: true };

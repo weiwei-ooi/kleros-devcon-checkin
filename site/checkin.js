@@ -491,7 +491,7 @@
   // ---- Merch tiers ----
   // The ladder comes from config.js: each tier needs a set of steps (MERCH_STEPS). X and LinkedIn count on tap,
   // Telegram is checked by the bot, Kleros 101 on this page, Connect by the backend. The server's tier wins.
-  function merchOf(rec) { return rec.merch || (rec.merch = { x: false, li: false, quiz: false, wrong: 0, tg: '', tgUser: '', tgSince: 0, connect: false, claimed: '' }); }
+  function merchOf(rec) { return rec.merch || (rec.merch = { x: false, li: false, quiz: false, wrong: 0, tg: '', tgUser: '', tgSince: 0, connect: false, claimed: '', given: false, givenAt: 0 }); }
   function doneOf(m) { return { checkin: !m.claimed, telegram: m.tg === 'joined', x: !!m.x, linkedin: !!m.li, quiz: !!m.quiz, connect: !!m.connect }; }
   function tierOf(rec) {
     var m = merchOf(rec);
@@ -586,10 +586,10 @@
   QUIZ.forEach(function () { $('q-dots').appendChild(document.createElement('i')); });
 
   var CLAIMED = {
-    email: 'This email already checked in at the Kleros booth.',
-    x: 'This X account already checked in at the Kleros booth.',
-    linkedin: 'This LinkedIn profile already checked in at the Kleros booth.',
-    telegram: 'This Telegram account already unlocked merch on another check-in.'
+    email: 'This email already checked in with us. Good to see you again!',
+    x: 'This X account already checked in with us. Good to see you again!',
+    linkedin: 'This LinkedIn profile already checked in with us. Good to see you again!',
+    telegram: 'This Telegram account already unlocked merch on another check-in. Good to see you again!'
   };
   var doneRec = null, shownTier = 0, shownState = '';
   function renderMerch(rec) {
@@ -614,13 +614,27 @@
       shownState = 'rejected';
       return;
     }
+    $('t-redeem').hidden = claimed || rejected || !!m.given || KIOSK || !ENDPOINT;   // Check at booth: staff look, then hold
+    if (m.given) {
+      t.setAttribute('data-tier', 'given');
+      $('t-img').hidden = true;
+      $('levelup').hidden = $('quiz').hidden = true;
+      $('t-live').hidden = $('t-code').hidden = true;
+      $('t-tier').textContent = (MERCH.collected || {}).title || 'Merch collected ✓';
+      $('t-reward').textContent = m.givenAt ? 'Handed over at ' + new Date(m.givenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '. Enjoy!' : 'Handed over at the booth. Enjoy!';
+      $('t-hint').hidden = false;
+      $('t-hint').textContent = (MERCH.collected || {}).hint || 'Wear it well, and come back to talk to us any time.';
+      if (shownState !== 'given') announce('Merch collected.');
+      shownState = 'given';
+      return;
+    }
     if (claimed || review) {
       t.setAttribute('data-tier', claimed ? 'claimed' : 'review');
       $('t-img').hidden = true;
-      $('t-tier').textContent = claimed ? 'Already claimed' : 'See the team at the booth';
+      $('t-tier').textContent = claimed ? (MERCH.again || {}).title || 'You’re already in!' : 'See the team at the booth';
       $('t-reward').textContent = claimed ? CLAIMED[m.claimed] || CLAIMED.email : 'We need a quick look before merch. Show this screen at the booth.';
-      $('t-hint').textContent = 'One merch per person. Thanks for stopping by!';
-      if (shownState !== m.claimed) announce(claimed ? 'Already claimed. ' + $('t-reward').textContent : 'See the team at the booth before merch.');
+      $('t-hint').textContent = (MERCH.again || {}).hint || 'Stay and talk to us: ask how Kleros settles disputes.';
+      if (shownState !== m.claimed) announce(claimed ? $('t-tier').textContent + ' ' + $('t-reward').textContent : 'See the team at the booth before merch.');
       shownState = m.claimed;
       return;
     }
@@ -655,6 +669,53 @@
     if ($('connect-status') && m.connect) $('connect-status').textContent = 'Sent. The team will follow up.';
   }
 
+  // Hold-to-redeem. The booth staff hold the button on the visitor's ticket for 1.2 s as they hand the merch over;
+  // the backend marks Merch given, and every later look at this ticket (or a screenshot of the old one) shows it.
+  var holdTimer = null, redeeming = false;
+  function holdStart(e) {
+    var b = $('t-redeem');
+    if (redeeming || b.disabled || !doneRec) return;
+    if (e && e.preventDefault) e.preventDefault();
+    b.classList.add('holding');
+    $('t-redeem-lbl').textContent = 'Keep holding…';
+    holdTimer = setTimeout(redeemNow, 1200);
+  }
+  function holdEnd() {
+    if (redeeming) return;
+    clearTimeout(holdTimer);
+    $('t-redeem').classList.remove('holding');
+    $('t-redeem-lbl').textContent = 'Kleros team: hold to hand over';
+  }
+  function redeemNow() {
+    var rec = doneRec, b = $('t-redeem');
+    if (!rec) return;
+    redeeming = true; b.disabled = true;
+    $('t-redeem-lbl').textContent = 'Saving…';
+    post({ action: 'redeem', id: rec.id })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res || !res.ok) throw new Error(res && res.error || 'failed');
+        applyStatus(rec, res);
+        var m = merchOf(rec);
+        m.given = true; m.givenAt = m.givenAt || Date.now();
+        keep(rec); renderMerch(rec);
+      })
+      .catch(function (err) {
+        $('t-redeem-lbl').textContent = /Already claimed/.test(String(err && err.message)) ? 'Already claimed on another check-in' : 'Not saved: hold again';
+        b.disabled = false;
+      })
+      .then(function () { redeeming = false; b.classList.remove('holding'); });
+  }
+  (function () {
+    var b = $('t-redeem');
+    if (!b) return;
+    ['pointerdown'].forEach(function (ev) { b.addEventListener(ev, holdStart); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { b.addEventListener(ev, holdEnd); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    b.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) holdStart(e); });
+    b.addEventListener('keyup', function (e) { if (e.key === 'Enter' || e.key === ' ') holdEnd(); });
+  })();
+
   // X and LinkedIn count on tap (can't be checked without paid APIs). Telegram is checked by the bot.
   function stepDone(k) {
     var rec = doneRec;
@@ -668,6 +729,7 @@
     var m = merchOf(rec), s = res.steps || {};
     if (res.ticket) rec.ticket = res.ticket;
     if (res.claimed !== undefined) m.claimed = res.claimed || '';
+    if (res.given) { if (!m.given) m.givenAt = m.givenAt || Date.now(); m.given = true; }
     if (typeof res.tierIndex === 'number') m.tierIndex = res.tierIndex;
     if (res.telegram !== undefined) { m.tg = res.telegram || ''; m.tgUser = res.telegramUser || ''; }
     m.x = m.x || !!s.x; m.li = m.li || !!s.linkedin; m.quiz = m.quiz || !!s.quiz; m.connect = m.connect || !!s.connect;
@@ -693,7 +755,7 @@
     var rec = doneRec;
     if (!rec || !ENDPOINT || KIOSK || statusBusy || rec.rejected) return;
     var m = merchOf(rec);
-    if (m.claimed && m.claimed !== 'review') return;
+    if ((m.claimed && m.claimed !== 'review') || m.given) return;
     clearTimeout(statusTimer); statusBusy = true;
     post({ action: 'verify', id: rec.id, tg: tgWaiting(m), steps: { x: !!m.x, linkedin: !!m.li, quiz: !!m.quiz, wrong: m.wrong || 0 } })
       .then(function (r) { return r.json(); })

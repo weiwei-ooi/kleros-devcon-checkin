@@ -81,7 +81,7 @@ def status(r):
     tg = TG.get(r['Telegram check'], '')
     if STATE['tg'] == 'offline' and not tg:
         tg = 'offline'
-    return {'ok': True, 'tier': '' if claimed else r['Tier'], 'tierIndex': 0 if claimed else n, 'claimed': claimed, 'telegram': tg,
+    return {'ok': True, 'tier': '' if claimed else r['Tier'], 'tierIndex': 0 if claimed else n, 'claimed': claimed, 'given': bool(r['Merch given']), 'telegram': tg,
             'telegramUser': r['Telegram account'], 'steps': done}
 
 
@@ -177,6 +177,20 @@ def verify(d):
     return status(r)
 
 
+def redeem(d):
+    r = find(str(d.get('id') or ''))
+    if not r:
+        return {'ok': False, 'error': 'ticket not found'}
+    if not r['Merch given']:
+        if r['Claim'] == 'Already claimed':
+            return {'ok': False, 'error': 'Already claimed: this person got merch on another check-in.'}
+        if r['Claim'] == 'Check at booth':
+            r['Claim'] = 'Claimed'
+            tier_of(r)
+        r['Merch given'] = True
+    return status(r)
+
+
 def connect(d):
     if any(h['Request ID'] == d.get('rid') for h in STATE['hot']):
         return {'ok': True, 'duplicate': True}
@@ -248,12 +262,14 @@ def handle(d):
     out = keyed(d, a)
     if out is not None:
         return out
-    if a not in ('', 'verify', 'connect', 'kiosk'):
+    if a not in ('', 'verify', 'connect', 'kiosk', 'redeem'):
         return {'ok': False, 'error': 'bad request'}
     if STATE['status'] != 'open':
         return {'ok': True, 'closed': True}
     if a == 'kiosk':
         return {'ok': True} if d.get('key') == KIOSK else {'ok': False, 'error': 'unauthorised'}
+    if a == 'redeem':
+        return redeem(d)
     return verify(d) if a == 'verify' else connect(d) if a == 'connect' else check_in(d)
 
 

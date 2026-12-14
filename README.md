@@ -103,7 +103,7 @@ states, closed status, failures). `python3 -m http.server -d site 8000` serves t
 7. **Kiosk.** A booth tablet opened with `?kiosk=1` asks for the kiosk key first, sends it with each check-in, runs
    the same identity check, turns autocomplete off and resets after `kiosk.resetSeconds`. No Curate card, no level-up.
 
-Staff hand over merch by the colour on the screen. The dashboard's merch desk (`/admin`) shows each ticket's tier and
+Staff hand over merch by the colour on the screen, then **hold the "Kleros team: hold to hand over" button on the visitor's ticket** for about a second (`{action:'redeem', id}`, no key: pressing it only costs the visitor their own merch). The backend ticks *Merch given* and the ticket turns green, *Merch collected ✓*, on every later look, so the same screen (or a screenshot of the old one) can't be used twice. A *Check at booth* ticket can be redeemed after staff look; an *Already claimed* one is refused. The dashboard's merch desk (`/admin`) shows each ticket's tier and
 claim, and refuses Already claimed check-ins.
 
 **Connect with the Kleros team** (`connect.html`, also `/connect`) is for people who want a real follow-up: name,
@@ -125,6 +125,7 @@ never go in a URL. Guards are `require_(condition, error)`; `respond_` turns a f
 |---|---|---|
 | check-in payload | `kiosk` on a tablet | Saves a check-in |
 | `{action:'verify', id, tg, steps}` | none | Polled by the page: tier, Telegram state, claim; records the page's steps |
+| `{action:'redeem', id}` | none | Hold-to-redeem button on the ticket: *Merch given* |
 | `{action:'connect', rid, …}` | none | Connect page → *Hot leads* |
 | `{action:'kiosk', key}` | `KIOSK_KEY` | Checks a kiosk key |
 | `{action:'leads', key}` | `DASHBOARD_KEY` | All leads, for the dashboard |
@@ -133,7 +134,7 @@ never go in a URL. Guards are `require_(condition, error)`; `respond_` turns a f
 | `{action:'queue', key, limit}` | `AGENT_KEY` (or `DASHBOARD_KEY`: full rows) | Leads waiting for research, best first |
 | `{action:'enrich', key, ticket, agent, fields, note}` | `AGENT_KEY` | Research write-back, logged in *Agent log* |
 
-The first four are visitor actions and stop when the event is closed. Keyed actions work any time.
+The first five are visitor actions and stop when the event is closed. Keyed actions work any time.
 
 **Lifecycle** (run in the editor; none of them logs a key or the token):
 

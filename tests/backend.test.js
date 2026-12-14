@@ -529,6 +529,30 @@ scenario('connect: Hot leads row, linking by id, ticket and email, alerts', () =
   check('no lock leaked', st.lockLeaks === 0, st.lockLeaks);
 });
 
+/* ------------------------------------------------------- redeem button */
+
+scenario('redeem: the hold-to-hand-over button on the ticket', () => {
+  const app = world();
+  const a = person({ email: 'redeem.one@example.org' }), b = person({ email: 'redeem.one@example.org' });
+  const g = person({ name: 'Test: Redeem Twin', company: 'Twin Labs' }), h = person({ name: 'Test: Redeem Twin', company: 'Twin Labs' });
+  app.post(a); app.post(b); app.post(g); app.post(h);
+  let r = app.post({ action: 'verify', id: a.id });
+  check('not given before the press', r.ok === true && r.given === false, r);
+  r = app.post({ action: 'redeem', id: a.id });
+  check('redeem: given, no key needed', r.ok === true && r.given === true && cell(app, a.id, 'Merch given') === true, r);
+  r = app.post({ action: 'verify', id: a.id });
+  check('every later look says given', r.ok === true && r.given === true, r);
+  r = app.post({ action: 'redeem', id: a.id });
+  check('pressed twice: still fine, still given', r.ok === true && r.given === true, r);
+  r = app.post({ action: 'redeem', id: b.id });
+  check('Already claimed: refused', r.ok === false && /^Already claimed/.test(r.error) && cell(app, b.id, 'Merch given') !== true, r);
+  r = app.post({ action: 'redeem', id: h.id });
+  check('Check at booth: staff pressed, now Claimed and given', r.ok === true && r.given === true && cell(app, h.id, 'Claim') === 'Claimed', r);
+  r = app.post({ action: 'redeem', id: 'nobody-here-2' });
+  check('unknown id: ticket not found', r.ok === false && r.error === 'ticket not found', r);
+  check('no lock leaked', app.state.lockLeaks === 0, app.state.lockLeaks);
+});
+
 /* ------------------------------------------------------- merch desk, hot */
 
 scenario('merch desk and hot flag', () => {

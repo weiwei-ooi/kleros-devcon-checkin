@@ -66,7 +66,10 @@ var KLEROS_BOOTH_CONFIG = {
       { id: 'gold', name: 'Gold', color: '#f2c46d', needs: ['checkin', 'telegram', 'x', 'linkedin', 'quiz'],
         how: '+ Get all 3 Kleros 101 questions right', reward: 'Kleros kurta', short: 'a Kleros kurta', img: ['assets/merch/kurta.jpg'] }
     ],
-    note: 'One item per person, while stocks last'
+    note: 'While stocks last',
+    // Ticket copy after merch. Promote Kleros here, never gatekeep: merch is the side thing, the conversation is the point.
+    collected: { title: 'Merch collected ✓', hint: 'Wear it well. When AI agents, markets or contracts need a fair verdict, Kleros is the court.' },
+    again: { title: 'You’re already in!', hint: 'Your merch went with your first check-in. Stay and talk to us: ask how Kleros settles disputes for agents and prediction markets.' }
   },
   telegram: { bot: 'KlerosDevconBot', group: 'https://t.me/kleros' },
   follow: { x: 'https://x.com/kleros_io', linkedin: 'https://www.linkedin.com/company/kleros/' },

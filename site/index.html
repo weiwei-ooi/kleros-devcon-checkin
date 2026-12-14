@@ -280,6 +280,17 @@
   .ticket hr { border: 0; border-top: 1.5px dashed rgba(255, 255, 255, .35); margin: 18px 6px; }
   .ticket .code { font: 700 22px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; color: #fff; margin-top: 12px; opacity: .9; }
   .ticket .hint { font-size: 13px; color: #f0e6ff; margin-top: 8px; }
+  /* Hold-to-redeem: pressed by the booth staff while handing the merch over. Holding (not tapping) avoids accidents. */
+  .ticket .redeem { position: relative; overflow: hidden; display: block; width: 100%; margin-top: 14px; padding: 12px; border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, .45); background: rgba(0, 0, 0, .28); color: #fff; font: 600 14px/1.2 Inter, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; cursor: pointer; }
+  .ticket .redeem .fill { position: absolute; inset: 0; width: 0; background: rgba(255, 255, 255, .35); }
+  .ticket .redeem.holding .fill { width: 100%; transition: width 1.2s linear; }
+  .ticket .redeem .lbl { position: relative; }
+  .ticket .redeem:disabled { opacity: .6; }
+  .ticket[data-tier="given"] { background: linear-gradient(150deg, rgba(20, 70, 44, .95), rgba(40, 110, 74, .82)); border-color: rgba(140, 230, 170, .6); box-shadow: none; }
+  .ticket[data-tier="given"] .sheen { display: none; }
+  .ticket[data-tier="given"] .tier-reward { font: 500 14.5px/1.45 Inter, sans-serif; color: #e3fbe9; }
 
   /* Merch tiers. The ticket takes the tier's colour; staff look for the colour, the reward and the ticking clock.
      Teal, Purple (the base ticket) and Gold have their own look; any other tier id is drawn from its --tc colour. */
@@ -287,7 +298,7 @@
   .ticket[data-tier="teal"] { background: linear-gradient(150deg, rgba(8, 92, 84, .92), rgba(28, 160, 146, .7) 55%, rgba(127, 240, 224, .5)); border-color: rgba(127, 240, 224, .8); box-shadow: 0 30px 70px -28px rgba(127, 240, 224, .65); }
   .ticket[data-tier="gold"] { background: linear-gradient(150deg, rgba(112, 72, 0, .95), rgba(196, 142, 40, .8) 55%, rgba(242, 196, 109, .65)); border-color: var(--gold); box-shadow: 0 30px 70px -28px rgba(242, 196, 109, .85); }
   @supports (color: color-mix(in srgb, red 50%, blue)) {
-    .ticket[data-tier]:not([data-tier="teal"]):not([data-tier="purple"]):not([data-tier="gold"]):not([data-tier="claimed"]):not([data-tier="review"]) {
+    .ticket[data-tier]:not([data-tier="teal"]):not([data-tier="purple"]):not([data-tier="gold"]):not([data-tier="claimed"]):not([data-tier="review"]):not([data-tier="given"]) {
       background: linear-gradient(150deg, color-mix(in srgb, var(--tc, #b77bff) 40%, #0f0a2e), color-mix(in srgb, var(--tc, #b77bff) 72%, transparent) 55%, color-mix(in srgb, var(--tc, #b77bff) 50%, transparent));
       border-color: color-mix(in srgb, var(--tc, #b77bff) 80%, transparent);
       box-shadow: 0 30px 70px -28px color-mix(in srgb, var(--tc, #b77bff) 70%, transparent);
@@ -681,6 +692,7 @@
       <div class="org" id="t-org"></div>
       <div class="code" id="t-code"></div>
       <div class="hint" id="t-hint">Show this screen at the booth to claim your merch</div>
+      <button type="button" class="redeem" id="t-redeem" hidden><span class="fill" aria-hidden="true"></span><span class="lbl" id="t-redeem-lbl">Kleros team: hold to hand over</span></button>
     </div>
 
     <div class="levelup" id="levelup" hidden>
