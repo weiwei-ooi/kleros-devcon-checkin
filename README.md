@@ -21,6 +21,31 @@ thank-you page with the Kleros socials and the Luma calendar.
 | [`docs/RESEARCH_AGENT.md`](docs/RESEARCH_AGENT.md) | Agents that research leads while the event runs |
 | [`docs/events/`](docs/events/) | Dated notes per edition: dates, stock, numbers, lessons, deletion date |
 
+## One codebase, one folder per conference
+
+Kleros runs this booth site at two conferences a year. They share **one codebase**; each conference only adds a folder:
+
+```
+site/                  the shared site (and Devcon's settings and look, so devcon.kleros.io deploys as before)
+editions/ethcc-10/     EthCC [10]: config.js, theme.css, assets/merch/… laid over site/
+```
+
+- `bash scripts/build.sh` copies `site/` to `dist/site`; `bash scripts/build.sh ethcc-10` then lays `editions/ethcc-10/`
+  over it. Any file in the folder replaces the shared one with the same path: `config.js` (required), `theme.css` (its
+  look, loaded after the shared styles), pictures, and `matching.js` or `quiz.js` only if a conference truly needs its own.
+- **Netlify:** one site per conference, all from this repo. `netlify.toml` runs `scripts/build.sh` with `$EDITION`:
+  devcon.kleros.io leaves it unset; ethcc.kleros.io sets `EDITION=ethcc-10` (Site configuration › Environment variables).
+  Each domain is one CNAME in Cloudflare.
+- **Backend:** each conference gets its own Apps Script project and Sheet: `bash scripts/apps-script-bundle.sh ethcc-10 | pbcopy`,
+  then paste its `/exec` URL as `endpoint` in that folder's `config.js`.
+- **Demo:** `bash tests/demo.sh open ethcc-10`, then `python3 tests/mock.py 8790`.
+- A fix in `site/` reaches every conference at its next deploy. A new conference: copy a folder, change its `config.js`
+  and `theme.css`, add a Netlify site and a DNS record.
+
+Settings a conference can add in its `config.js`: `merch.title` and `merch.fine` (the merch box), `merch.steps`
+(rewording a level-up step, e.g. `connect`), `merch.collected` and `merch.again` (ticket copy after merch),
+`curate: false` (no Curate game card), `localKeywords` (companies and campuses visitors there mention).
+
 ## Three phases
 
 `phase` in `site/config.js` decides what the site shows. `EVENT_STATUS` in the backend decides whether it writes.

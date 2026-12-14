@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="24" fill="#fbf4e6"/>
+<g transform="rotate(-32 60 60)"><rect x="12" y="46" width="96" height="28" rx="14" fill="#d89a45"/><rect x="12" y="46" width="96" height="12" rx="6" fill="#e9b45c" opacity=".8"/>
+<g stroke="#f6dcaa" stroke-width="4" stroke-linecap="round"><path d="M30 52l8 10"/><path d="M48 52l8 10"/><path d="M66 52l8 10"/><path d="M84 52l8 10"/></g>
+<rect x="44" y="44" width="32" height="32" fill="#fff" stroke="#9747ff" stroke-width="2"/><text x="60" y="64" font-family="Arial, sans-serif" font-size="8" font-weight="700" fill="#9747ff" text-anchor="middle">KLEROS</text></g></svg>

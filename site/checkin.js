@@ -168,7 +168,9 @@
       $('tier-list').appendChild(li);
     });
     var later = TIERS.slice(1).map(function (t) { return t.name; });
-    $('tiers-fine').textContent = 'Check in below for ' + TIERS[0].name + '.' +
+    if (MERCH.title) $('tiers-title').textContent = MERCH.title;   // a conference can retitle the merch box (merch.title)
+    if (MERCH.fine) $('tiers-fine').textContent = MERCH.fine;
+    else $('tiers-fine').textContent = 'Check in below for ' + TIERS[0].name + '.' +
       (later.length ? ' ' + listText(later) + (later.length === 1 ? ' unlocks' : ' unlock') + ' on the next screen.' : '') +
       (MERCH.note ? ' ' + MERCH.note + '.' : '');
     $('tiers').hidden = false;
@@ -520,7 +522,7 @@
   var QUIZ_TIER = STEP_TIER.quiz || null;
   var TODO = {
     telegram: 'join the Telegram', x: 'follow Kleros on X', linkedin: 'follow Kleros on LinkedIn',
-    quiz: 'get all ' + (QUIZ.length || 3) + ' Kleros 101 questions right', connect: 'tell the team what you’re building'
+    quiz: 'get all ' + (QUIZ.length || 3) + ' Kleros 101 questions right', connect: ((MERCH.steps || {}).connect || {}).todo || 'tell the team what you’re building'
   };
   function handleOf(url, fallback) { var h = String(url || '').replace(/\/+$/, '').split('/').pop(); return h ? '@' + h.replace(/^@/, '') : fallback; }
   function btn(id, text, href, alt) {
@@ -538,8 +540,9 @@
     ol.appendChild(first);
     STEPS.forEach(function (s) {
       var li = document.createElement('li'), t = STEP_TIER[s], acts = document.createElement('div');
-      var title = { telegram: 'Join the Kleros Telegram', x: 'Follow Kleros on X', linkedin: 'Follow Kleros on LinkedIn', quiz: 'Kleros 101', connect: 'Tell the team what you’re building' }[s] || s;
-      var sub = { telegram: '', x: handleOf(FOLLOW.x, '@kleros_io'), linkedin: 'Kleros', quiz: '', connect: 'Building something? A few lines and the right person follows up.' }[s] || '';
+      var own = (MERCH.steps || {})[s] || {};   // a conference can reword a step in config.js (merch.steps)
+      var title = own.title || { telegram: 'Join the Kleros Telegram', x: 'Follow Kleros on X', linkedin: 'Follow Kleros on LinkedIn', quiz: 'Kleros 101', connect: 'Tell the team what you’re building' }[s] || s;
+      var sub = own.sub || { telegram: '', x: handleOf(FOLLOW.x, '@kleros_io'), linkedin: 'Kleros', quiz: '', connect: 'Building something? A few lines and the right person follows up.' }[s] || '';
       li.className = 'step' + (s === 'telegram' ? ' wide' : ''); li.id = 'st-' + s;
       tint(li, t);
       li.innerHTML = '<span class="tick" aria-hidden="true"></span><div><b></b><small></small></div>';
@@ -555,7 +558,7 @@
       } else if (s === 'x') acts.appendChild(btn('x-go', 'Follow', FOLLOW.x || (sx && sx.url) || 'https://x.com'));
       else if (s === 'linkedin') acts.appendChild(btn('li-go', 'Follow', FOLLOW.linkedin || 'https://www.linkedin.com'));
       else if (s === 'quiz') acts.appendChild(btn('quiz-go', 'Start', '#quiz'));
-      else if (s === 'connect') acts.appendChild(btn('connect-go', 'Connect', 'connect.html'));
+      else if (s === 'connect') acts.appendChild(btn('connect-go', own.button || 'Connect', 'connect.html'));
       li.appendChild(acts);
       ol.appendChild(li);
     });
@@ -599,7 +602,7 @@
     $('levelup').hidden = !n || !!m.claimed || rejected || KIOSK || !STEPS.length;
     $('quiz').hidden = !!m.claimed || rejected || KIOSK || !QUIZ.length;
     // a duplicate keeps the card (play for fun) but must not be promised merch
-    $('game-cta').hidden = KIOSK;
+    $('game-cta').hidden = KIOSK || CFG.curate === false;   // a conference without the Curate game sets curate: false
     $('game-cta').querySelector('small').textContent = claimed ? 'Play the 90-second Curate game, just for fun: your merch went with your first check-in.' : 'Play the 90-second Curate game and win merch.';
     $('t-live').hidden = $('t-code').hidden = claimed;
     $('t-hint').hidden = review || rejected;

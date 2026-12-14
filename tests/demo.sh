@@ -4,18 +4,22 @@
 # phase site/config.js ships with), plus reset.html. Rerun after every site/ change.
 #
 #   bash tests/demo.sh open          # or closed / upcoming
+#   bash tests/demo.sh open ethcc-10 # another conference: site/ with editions/ethcc-10/ laid over it
 #   python3 tests/mock.py 8790       # then open http://127.0.0.1:8790/ (and /reset.html to start over)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 phase=${1:-}
+edition=${2:-}
 case "$phase" in ''|open|closed|upcoming) ;; *) echo "usage: bash tests/demo.sh [open|closed|upcoming]" >&2; exit 2 ;; esac
 www=tests/.www
 rm -rf "$www"
-cp -R site "$www"
+bash scripts/build.sh "$edition" >/dev/null
+cp -R dist/site "$www"
+src=site/config.js; [ -n "$edition" ] && src="editions/$edition/config.js"
 find "$www" -name '.DS_Store' -delete
 expr="s#^  endpoint: '[^']*'#  endpoint: '/exec'#; s#blog: \\{ url: '[^']*'#blog: { url: '/blog'#"
 if [ -n "$phase" ]; then expr="$expr; s#^  phase: '[^']*'#  phase: '$phase'#"; fi
-sed -E "$expr" site/config.js > "$www/config.js"
+sed -E "$expr" "$src" > "$www/config.js"
 for want in "  endpoint: '/exec'" "blog: { url: '/blog'"; do
   grep -qF "$want" "$www/config.js" || { echo "demo.sh: could not set $want in config.js (did its one-line form change?)" >&2; exit 1; }
 done

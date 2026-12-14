@@ -1,7 +1,10 @@
-# Static site, no build step: Netlify serves site/ as is.
+# One repo, one Netlify site per conference. Every site runs scripts/build.sh, which copies site/ to dist/site and
+# lays editions/$EDITION/ over it. devcon.kleros.io leaves EDITION unset (site/ as is); ethcc.kleros.io sets
+# EDITION=ethcc-10 in Site configuration › Environment variables. See README "One codebase, one folder per conference".
 # site/_headers keeps config.js and matching.js uncached and the dashboard out of search engines.
 [build]
-  publish = "site"
+  command = "bash scripts/build.sh"
+  publish = "dist/site"
 
 # The team dashboard at /admin as well as /admin.html.
 [[redirects]]

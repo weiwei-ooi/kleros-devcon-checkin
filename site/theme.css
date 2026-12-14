@@ -1,0 +1,2 @@
+/* Shared look lives in index.html and connect.html. This file is empty on purpose: each conference in
+   editions/<id>/theme.css replaces it with its own look, loaded after the shared styles. */

@@ -1,0 +1,69 @@
+/* EthCC [10], Cannes: Riviera night, marinière stripes and Kleros purple (#9747ff). First draft, to refine.
+   Loaded after the shared styles in index.html and connect.html, so it only overrides what it names. */
+:root {
+  --night: #0a1530;
+  --night-2: #10224a;
+  --dusk: #1b3670;
+  --kleros: #9747ff;
+  --kleros-deep: #5b1fd1;
+  --pink: #9747ff;
+  --gold: #f4e3c1;                         /* cream, like the baguette sleeve */
+  --gold-dim: rgba(244, 227, 193, .35);
+  --teal: #9fd4ff;                         /* Mediterranean blue */
+  --muted: #b9c3de;
+}
+
+/* Sky: no stars here. A navy sea fading up into dusk, with marinière stripes along the bottom edge. */
+body::before {
+  background-image:
+    repeating-linear-gradient(180deg, transparent 0 22px, rgba(244, 241, 232, .07) 22px 34px),
+    radial-gradient(120% 55% at 50% 112%, rgba(151, 71, 255, .32), transparent 62%),
+    radial-gradient(80% 40% at 90% -5%, rgba(159, 212, 255, .16), transparent 60%),
+    linear-gradient(180deg, var(--night) 0%, var(--night-2) 50%, var(--dusk) 100%);
+  -webkit-mask-image: none;
+}
+.frame { border-color: rgba(244, 227, 193, .28); }
+
+/* Floating icosahedrons: fewer, softer, in cream, blue and purple. */
+.ico-float .i1, .ico-float .i5 { color: var(--gold); opacity: .16; }
+.ico-float .i2 { color: #9747ff; opacity: .28; }
+.ico-float .i3, .ico-float .i4 { color: var(--teal); opacity: .2; }
+
+h1 { background: linear-gradient(180deg, #fff 40%, #d9c6ff 120%); -webkit-background-clip: text; background-clip: text; }
+.gem { filter: drop-shadow(0 0 14px rgba(151, 71, 255, .7)) drop-shadow(0 0 30px rgba(159, 212, 255, .25)); }
+
+button.primary { background: linear-gradient(95deg, #5b1fd1, #9747ff); box-shadow: 0 12px 30px -14px rgba(151, 71, 255, .9); }
+
+/* The shared rule for extra tier ids paints them from --tc with a long, very specific selector: !important wins over it.
+   The ticket: a striped marinière card with a purple pocket stripe on top. */
+.ticket {
+  background:
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0) 0 16px, rgba(255, 255, 255, .06) 16px 24px),
+    linear-gradient(150deg, #13285a, #1d3c80 60%, #2a4a95);
+  border: 1px solid rgba(244, 227, 193, .55);
+  box-shadow: 0 30px 70px -30px rgba(151, 71, 255, .75);
+}
+.ticket::before, .ticket::after { background: var(--night-2); }
+.ticket[data-tier="baguette"] {
+  background:
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0) 0 16px, rgba(255, 255, 255, .07) 16px 24px),
+    linear-gradient(150deg, #6b4413, #b9813a 55%, #e9b45c) !important;
+  border-color: #f4e3c1 !important; box-shadow: 0 30px 70px -28px rgba(233, 180, 92, .7);
+}
+.ticket[data-tier="mariniere"] {
+  background:
+    repeating-linear-gradient(180deg, #f7f4ec 0 14px, #1b2a55 14px 22px) !important;
+  border-color: #9747ff !important; box-shadow: 0 30px 70px -26px rgba(151, 71, 255, .9);
+}
+/* On the striped marinière ticket, text sits on a navy panel so it stays readable. */
+.ticket[data-tier="mariniere"] > *:not(.sheen) { position: relative; }
+.ticket[data-tier="mariniere"] .tier-row, .ticket[data-tier="mariniere"] .who, .ticket[data-tier="mariniere"] .org,
+.ticket[data-tier="mariniere"] .code, .ticket[data-tier="mariniere"] .hint, .ticket[data-tier="mariniere"] .t-top {
+  background: rgba(16, 26, 60, .92); border-radius: 10px; padding: 6px 10px;
+}
+.ticket[data-tier="mariniere"] .t-top { border-top: 4px solid #9747ff; }
+
+.lanes li { color: var(--teal); }
+.team-cta { border-top-color: #9747ff; }
+.team-cta i { color: #9747ff; }
+.ticket[data-tier="mariniere"] .redeem { background: rgba(16, 26, 60, .95); border-color: #9747ff; }

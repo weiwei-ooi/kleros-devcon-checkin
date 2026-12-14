@@ -13,7 +13,7 @@
  * can produce a Hot lead, they win ties against the other tracks, and their `card` is a large card on the form.
  */
 
-var MATCHING_VERSION = '2027.1';
+var MATCHING_VERSION = '2027.2';
 
 var KLEROS_USE_CASES = [
   // ---- Pipeline focus ----
@@ -183,8 +183,9 @@ var KLEROS_USE_CASES = [
 // Keywords are matched against company + free text. Avoid everyday words ("chain" matches "blockchain",
 // "model", "support", "dispute", "protocol"): they pull visitors into the wrong pipeline.
 
-// Local to this edition: companies and campuses visitors in this city mention. Swap them each Devcon.
-var LOCAL_KEYWORDS = {
+// Local to this edition: companies and campuses visitors in this city mention. A conference in editions/<id>/ sets its
+// own in config.js (localKeywords); these are Devcon's, used when config.js has none.
+var LOCAL_KEYWORDS = (typeof KLEROS_BOOTH_CONFIG !== 'undefined' && KLEROS_BOOTH_CONFIG.localKeywords) || {
   enterprise: ['wazirx', 'coindcx', 'coinswitch', 'mudrex', 'razorpay', 'paytm', 'phonepe', 'upi'],
   community: ['iit']
 };
