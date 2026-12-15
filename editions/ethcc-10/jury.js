@@ -30,23 +30,6 @@
   var line = (CFG.edition || 'EthCC') + (CFG.dates && CFG.dates.label ? ' · ' + CFG.dates.label : ' · ' + (CFG.city || 'Cannes'));
   $('dateline').textContent = $('dateline2').textContent = line;
   $('p-event').textContent = (CFG.edition || 'EthCC') + ' · ' + (CFG.city || 'Cannes');
-  document.querySelectorAll('.leaves').forEach(function (g) {
-    // Leaves in pairs along the two stems drawn in the SVG, each pair splayed either side of the stem's direction.
-    var out = '';
-    for (var i = 0; i < 11; i++) {
-      var t = 0.1 + i * 0.088;
-      [-1, 1].forEach(function (side) {
-        var x = 130 + side * 92 * Math.pow(t, 0.9), y = 112 - 82 * Math.pow(t, 1.35);
-        var dx = side * 92 * 0.9 * Math.pow(t, -0.1), dy = -82 * 1.35 * Math.pow(t, 0.35);
-        var ang = Math.atan2(dy, dx) * 180 / Math.PI;
-        [-32, 32].forEach(function (off) {
-          var a = ang + off, r = a * Math.PI / 180, cx = x + Math.cos(r) * 9, cy = y + Math.sin(r) * 9;
-          out += '<ellipse cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" rx="10" ry="4" transform="rotate(' + a.toFixed(1) + ' ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"/>';
-        });
-      });
-    }
-    g.innerHTML = out;
-  });
   (window.ROLE_OPTIONS || []).forEach(function (r) { var o = document.createElement('option'); o.value = o.textContent = r; $('position').appendChild(o); });
   function chips(box, list, multi) {
     list.forEach(function (v) {
