@@ -33,6 +33,10 @@ editions/ethcc-10/     EthCC [10]: config.js, theme.css, assets/merch/… laid o
 - `bash scripts/build.sh` copies `site/` to `dist/site`; `bash scripts/build.sh ethcc-10` then lays `editions/ethcc-10/`
   over it. Any file in the folder replaces the shared one with the same path: `config.js` (required), `theme.css` (its
   look, loaded after the shared styles), pictures, and `matching.js` or `quiz.js` only if a conference truly needs its own.
+- A conference can restyle the shared page (`theme.css`) or bring a page of its own. **EthCC [10] has its own concept,
+  "Le Jury"** (`editions/ethcc-10/index.html` + `jury.js`): enter your project → *Sélection officielle* pass (baguette) →
+  talk to the team, then *Stay in touch* (the Connect action) → *Prix du Jury* (marinière or béret), handed over with one
+  hold on the pass (the redeem action). It uses the same backend actions, Sheet, dashboard and matching as Devcon.
 - **Netlify:** one site per conference, all from this repo. `netlify.toml` runs `scripts/build.sh` with `$EDITION`:
   devcon.kleros.io leaves it unset; ethcc.kleros.io sets `EDITION=ethcc-10` (Site configuration › Environment variables).
   Each domain is one CNAME in Cloudflare.

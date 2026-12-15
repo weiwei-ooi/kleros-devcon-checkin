@@ -41,7 +41,7 @@ var KLEROS_BOOTH_CONFIG = {
     deleteBy: '16 Apr 2028',                          // 12 months after dates.end
     notice: [
       ['Who', 'Cooperative Kleros (SCIC SAS, 2B rue Dupont-de-l\'Eure, 75020 Paris, France) is responsible for this data.'],
-      ['What for', 'To follow up on what you told us, to subscribe you to the Kleros blog if you tick the box (the blog emails you a link to confirm), and to look up your public professional profile (company, role, public work) so the right person contacts you. To keep merch to one per person, we compare your email, X, LinkedIn, Telegram account and name with earlier check-ins at this booth. If you level up your merch, we note which steps you did and, for the Telegram step, your Telegram name or username and account ID.'],
+      ['What for', 'To follow up on what you told us, to subscribe you to the Kleros blog if you tick the box (the blog emails you a link to confirm), and to look up your public professional profile (company, role, public work) so the right person contacts you. To keep the jury prize to one per person, we compare your email and name with earlier entries at this booth, and note when it was handed over.'],
       ['Where', 'Stored in Kleros\'s Google Workspace and deleted by {deleteBy}, unless you stay subscribed to the blog. A request to connect with the team is announced in the team\'s Telegram chat with your first name and company. Blog subscriptions are held by Ghost, the platform the Kleros blog runs on.'],
       ['Your choices', 'Unsubscribe from any email, or ask us to see, correct or delete your details at any time: {contact}, or at the booth.']
     ]
