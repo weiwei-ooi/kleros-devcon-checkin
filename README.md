@@ -50,6 +50,21 @@ Settings a conference can add in its `config.js`: `merch.title` and `merch.fine`
 (rewording a level-up step, e.g. `connect`), `merch.collected` and `merch.again` (ticket copy after merch),
 `curate: false` (no Curate game card), `localKeywords` (companies and campuses visitors there mention).
 
+## Ask Kleros: booth docs at `/docs`
+
+The questions people ask at the booth most, ready to hand over in one tap (from the team's booth brainstorm with
+Fortunato and Lucia). A teammate opens `/docs` on their phone, taps the visitor's question and turns the screen around:
+
+- **On Telegram** (when the conference has a bot in `config.js`): the visitor scans, Telegram opens, the bot sends the
+  answer with its links, and the *Doc requests* tab logs who asked what. A week later the bot sends **one** follow-up
+  ("did you get a chance to look?", with a link to Connect). A second question joins the same follow-up; `/stop` cancels.
+  `telegramSetup` installs the daily `docFollowUps` trigger. Run `closeEvent` about 8 days after the event: it removes the
+  bot token, so follow-ups still pending then are not sent (it warns).
+- **On your phone**: the visitor scans and gets the same answer and links on the web, nothing stored.
+
+The ten packs live in `site/docs-packs.js` (question, who asks it, a short answer, links, and the agent prompt where one
+applies). Re-check every link and product status before each event; enterprise wording goes through Facu.
+
 ## Three phases
 
 `phase` in `site/config.js` decides what the site shows. `EVENT_STATUS` in the backend decides whether it writes.
@@ -241,11 +256,13 @@ Don't edit `site/curate/`, `site/staff/` or `apps-script/staff-desk/` without hi
 | `site/config.js` | Every per-edition setting |
 | `site/matching.js` | Matching rules, form options and rules, identity keys, merch steps |
 | `site/quiz.js` | The Kleros 101 questions (the owner's content) |
+| `site/docs.html`, `site/docs.js`, `site/docs-packs.js` | *Ask Kleros* at `/docs`: the questions visitors ask most, each with a short answer, links and a hand-over QR (page or Telegram) |
+| `site/vendor/qrcode.js` | QR code generator (Kazuhiko Arase, MIT), served locally so the QR works on weak booth Wi-Fi |
 | `site/assets/` | Logos and merch pictures (`assets/merch/`) |
 | `site/_headers`, `site/robots.txt` | No-cache for the versionless scripts, CSP and security headers, dashboard kept out of search engines |
 | `site/curate/`, `site/staff/` | Curate game and its staff desk (Fortunato's) |
 | `apps-script/Code.gs` | Backend: check-ins, identity checks, Sheet tabs and views, dashboard and research API, merch tiers, Telegram bot, event lifecycle |
-| `apps-script/Config.gs`, `apps-script/Matching.gs` | Generated copies of `site/config.js` and `site/matching.js` |
+| `apps-script/Config.gs`, `apps-script/Matching.gs`, `apps-script/DocPacks.gs` | Generated copies of `site/config.js`, `site/matching.js` and `site/docs-packs.js` |
 | `apps-script/staff-desk/` | The Curate game's backend (Fortunato's) |
 | `scripts/apps-script-bundle.sh` | Prints the backend as the one file that lives in the Apps Script editor |
 | `scripts/package.sh` | Tests, edition check, generated-copy check, then the handover zip |

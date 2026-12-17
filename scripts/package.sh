@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 bash tests/run.sh
 bash scripts/check-edition.sh
-for pair in config.js:Config.gs matching.js:Matching.gs; do
+for pair in config.js:Config.gs matching.js:Matching.gs docs-packs.js:DocPacks.gs; do
   site=${pair%%:*} gs=${pair##*:}
   if ! tail -n +2 "apps-script/$gs" | cmp -s - "site/$site"; then
     echo "apps-script/$gs is out of date with site/$site: run bash scripts/apps-script-bundle.sh" >&2

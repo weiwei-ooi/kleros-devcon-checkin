@@ -8,12 +8,12 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
-// config.js + matching.js + Code.gs, the way scripts/apps-script-bundle.sh joins them. `override` is JS run right
+// config.js + matching.js + docs-packs.js + Code.gs, the way scripts/apps-script-bundle.sh joins them. `override` is JS run right
 // after config.js (for example another merch ladder or edition), before anything reads the config.
 // KLEROS_CODE_GS=path runs the tests against another Code.gs (a draft, or a deliberately broken copy).
 function bundle(override, code) {
   const gs = process.env.KLEROS_CODE_GS ? fs.readFileSync(process.env.KLEROS_CODE_GS, 'utf8') : read('apps-script/Code.gs');
-  return [read('site/config.js'), override || '', read('site/matching.js'), code || gs].join('\n;\n');
+  return [read('site/config.js'), override || '', read('site/matching.js'), read('site/docs-packs.js'), code || gs].join('\n;\n');
 }
 
 // Any method we don't model is a no-op that returns its object, so formatting chains never break a test.
@@ -366,7 +366,7 @@ function services(state) {
 /* ---------------------------------------------------------------- loader */
 
 const EXPORTS = ['doPost', 'doGet', 'setup', 'newEdition', 'openEvent', 'closeEvent', 'rotateKeys', 'showKeys', 'onOpen',
-  'telegramTick', 'telegramSetup', 'telegramStop', 'loadExamples', 'deleteExamples', 'rematchAll', 'rebuildViews',
+  'telegramTick', 'telegramSetup', 'telegramStop', 'docFollowUps', 'DOCS_HEADERS', 'loadExamples', 'deleteExamples', 'rematchAll', 'rebuildViews',
   'HEADERS', 'HOT_HEADERS', 'KLEROS_BOOTH_CONFIG', 'MATCHING_VERSION'];
 
 function load(src, state) {

@@ -17,3 +17,9 @@
   from = "/connect"
   to = "/connect.html"
   status = 200
+
+# "Ask Kleros", the booth docs, at /docs as well as /docs.html (a question opens at /docs#<id>).
+[[redirects]]
+  from = "/docs"
+  to = "/docs.html"
+  status = 200

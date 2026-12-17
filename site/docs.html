@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask Kleros</title>
+<meta name="description" content="Answers and docs for the questions people ask the Kleros team most: AI agents, markets, integrations, registries, jurors.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!-- Booth docs ("Ask Kleros"): the team opens a question on their phone, the visitor scans and leaves with the answer
+     and the right links, or gets them on Telegram (which also gives the team a contact and a follow-up a week later).
+     Shared by every conference; the packs live in docs-packs.js. Kleros events palette (Jean's system). -->
+<style>
+:root{--void:#120d1a;--deep:#1b003f;--raised:#220050;--purple:#9747ff;--lav:#c4b5fd;--stroke:#a78bfa;--cyan:#27cdfe;--bone:#f1eee7;--muted:#b9b0cc;--line:rgba(196,181,253,.22);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:radial-gradient(900px 600px at 80% -10%,rgba(151,71,255,.28),transparent 70%),radial-gradient(800px 600px at 0% 110%,rgba(39,0,80,.6),transparent 70%),var(--void);background-attachment:fixed;color:var(--bone);font:16.5px/1.55 Urbanist,system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+h1,h2{font-family:Fraunces,Georgia,serif;font-weight:480;font-variation-settings:"opsz" 144;letter-spacing:-.015em;line-height:1.02;margin:0;color:#fff}
+h1 em,h2 em{font-style:italic;font-weight:420;color:var(--lav)}
+a{color:var(--lav)}
+button{font:inherit}
+.wrap{max-width:720px;margin:0 auto;padding:0 18px}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 0}
+.top img{height:22px}
+.top a.back{color:var(--muted);text-decoration:none;font-weight:600;font-size:15px;min-height:44px;display:inline-flex;align-items:center}
+.top .ev{font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:5px 12px;white-space:nowrap}
+@media(max-width:520px){body.in-pack .top .ev{display:none}}
+</style>
+<div class="wrap top">
+  <a href="#" id="home-logo" aria-label="All questions"><img src="assets/logo-kleros-white.svg" alt="Kleros"></a>
+  <a class="back" href="#" id="back" hidden>← All questions</a>
+  <span class="ev" id="ev">Ask Kleros</span>
+</div>
+
+<style>
+.index header{padding:18px 0 22px}
+.index h1{font-size:clamp(40px,10vw,60px)}
+.index p.lede{color:var(--muted);font-size:17px;margin:12px 0 0;max-width:34em}
+.qs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 0 40px;margin:0;list-style:none}
+@media(max-width:520px){.qs{grid-template-columns:minmax(0,1fr)}}
+.q{display:flex;flex-direction:column;gap:8px;width:100%;height:100%;text-align:left;padding:16px;border-radius:16px;border:1px solid var(--line);background:rgba(34,0,80,.55);color:#fff;cursor:pointer;text-decoration:none}
+.q:hover,.q:focus-visible{border-color:var(--stroke);background:rgba(48,8,105,.7)}
+.q .n{font:600 12px/1 Urbanist,sans-serif;color:var(--lav)}
+.q .t{font-family:Fraunces,Georgia,serif;font-size:20px;line-height:1.15}
+.q .s{font-size:13.5px;color:var(--muted)}
+</style>
+<main class="wrap index" id="index">
+  <header>
+    <h1>Ask <em>Kleros</em></h1>
+    <p class="lede">The questions people ask us most, with a short answer and the right links. Tap one, then scan the code to take it with you.</p>
+  </header>
+  <ul class="qs" id="qs"></ul>
+</main>
+
+<style>
+.pack{padding-top:8px;padding-bottom:48px}
+.pack .head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.pack .jump{min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:99px;background:var(--cyan);color:var(--deep);font-weight:800;font-size:14px;text-decoration:none}
+.pack .seg{display:inline-block;font-size:13px;font-weight:700;color:var(--void);background:var(--lav);border-radius:99px;padding:4px 12px}
+.pack h2{font-size:clamp(32px,8vw,48px);margin:14px 0 14px}
+.pack .ans{font-size:18px;line-height:1.55;color:var(--bone);max-width:36em;margin:0}
+.prompt{margin:18px 0 0;border:1px solid var(--stroke);border-radius:14px;background:rgba(18,13,26,.7);padding:14px}
+.prompt code{display:block;font:500 14.5px/1.5 ui-monospace,Menlo,monospace;color:#fff;overflow-wrap:anywhere}
+.prompt button{margin-top:10px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--stroke);background:transparent;color:var(--lav);font-weight:700;cursor:pointer}
+.links{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:8px}
+.links a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;padding:12px 16px;border-radius:14px;background:rgba(34,0,80,.6);border:1px solid var(--line);color:#fff;text-decoration:none;font-weight:600}
+.links a:hover,.links a:focus-visible{border-color:var(--stroke)}
+.links a span:last-child{color:var(--lav);flex:none}
+.links small{display:block;font-weight:500;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.hand{margin-top:26px;border-radius:20px;background:#fff;color:var(--deep);padding:20px;display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:18px;align-items:center}
+@media(max-width:520px){.hand{grid-template-columns:minmax(0,1fr)}.hand .qr{justify-self:center;order:-1;width:min(240px,70vw);height:min(240px,70vw)}}
+.hand h3{font:800 20px/1.2 Urbanist,sans-serif;margin:0 0 6px}
+.hand p{margin:0;color:#4a3a6e;font-size:15px}
+.tabs{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
+.tabs button{min-height:42px;padding:0 14px;border-radius:99px;border:1.5px solid #d9cdee;background:#fff;color:var(--deep);font-weight:700;font-size:14px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--purple);border-color:var(--purple);color:#fff}
+.qr{width:190px;height:190px;border-radius:12px;background:#fff;display:grid;place-items:center}
+.qr svg{width:100%;height:100%}
+.share{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.share a,.share button{min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;border:0;background:var(--deep);color:#fff;font-weight:700;font-size:14px;text-decoration:none;cursor:pointer}
+.share a.tg{background:var(--cyan);color:var(--deep)}
+.note{font-size:13px;color:var(--muted);margin-top:14px}
+.more{margin-top:28px}
+.more h3{font:700 15px/1 Urbanist,sans-serif;color:var(--muted);margin:0 0 10px}
+.more ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.more a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);color:#fff;text-decoration:none;font-size:14px}
+</style>
+<main class="wrap pack" id="pack" hidden aria-live="polite">
+  <div class="head"><span class="seg" id="p-seg"></span><a class="jump" href="#hand-h" id="jump">Show the QR ↓</a></div>
+  <h2 id="p-title"></h2>
+  <p class="ans" id="p-ans"></p>
+  <div class="prompt" id="p-prompt" hidden><code id="p-prompt-t"></code><button type="button" id="p-copy">Copy the prompt</button></div>
+  <ul class="links" id="p-links"></ul>
+  <section class="hand" id="hand" aria-labelledby="hand-h">
+    <div>
+      <h3 id="hand-h">Take it with you</h3>
+      <p id="hand-p">Scan to open this answer and its links on your phone.</p>
+      <div class="tabs" id="tabs" role="group" aria-label="What the code opens">
+        <button type="button" data-k="tg" aria-pressed="false" id="tab-tg" hidden>On Telegram</button>
+        <button type="button" data-k="page" aria-pressed="true">On your phone</button>
+      </div>
+      <div class="share"><a class="tg" id="tg-link" href="#" hidden>Send it to my Telegram</a><button type="button" id="copy-link">Copy link</button></div>
+    </div>
+    <div class="qr" id="qr" role="img" aria-label="QR code"></div>
+  </section>
+  <p class="note" id="tg-note" hidden>On Telegram you get this answer and its links, and one message from the Kleros team a week later to see how it went.</p>
+  <nav class="more" aria-labelledby="more-h"><h3 id="more-h">Other questions</h3><ul id="more"></ul></nav>
+</main>
+
+<script src="config.js"></script>
+<script src="docs-packs.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

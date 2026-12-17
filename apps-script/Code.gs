@@ -47,6 +47,7 @@ var C = KLEROS_BOOTH_CONFIG;
 var LEADS = 'Leads';
 var HOT = 'Hot leads';
 var LOG = 'Agent log';
+var DOCS = 'Doc requests';
 // Pre-formatted rows in Leads. Devcon can bring up to ~10,000 check-ins; check-ins add more rows if this fills up.
 var CAPACITY = 10000;
 var SHEET_NAME = 'Kleros ' + C.edition + ' · Booth Leads Database';
@@ -106,6 +107,11 @@ var LISTS = {
 var HOT_HEADERS = ['Sent at', 'Name', 'Company', 'Role', 'Email', 'Telegram', 'LinkedIn', 'Wants to talk about', 'Their project',
   'Project link', 'Timing', 'Reach them by', 'Talked to at the booth', 'Check-in ticket', 'Pipeline', 'Follow-up owner', 'Status',
   'Team notes', 'Event', 'Request ID'];
+
+// "Ask Kleros" (site/docs.html): a visitor scans a question's Telegram code, the bot sends that doc pack and logs a
+// row here; one follow-up message a week later (docFollowUps, daily). Packs live in site/docs-packs.js (DocPacks.gs).
+var DOCS_HEADERS = ['Asked at', 'Telegram ID', 'Telegram', 'Name', 'Topic', 'Pack', 'Follow-up due', 'Follow-up', 'Event'];
+var DOC_FOLLOW_DAYS = 7;
 
 var TICKET_RE = /^K-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
 
@@ -390,6 +396,16 @@ function timeZone_() {
   });
 }
 
+function docsSheet_() {
+  var sh = sheet_(DOCS);
+  if (sh.getLastRow() <= 1) {
+    sh.getRange(1, 1, 1, DOCS_HEADERS.length).setValues([DOCS_HEADERS]).setFontWeight('bold').setBackground('#efe3ff');
+    sh.setFrozenRows(1);
+    delete memo_.cols[DOCS];
+  }
+  return sh;
+}
+
 function hotSheet_() {
   var sh = sheet_(HOT);
   if (sh.getLastRow() <= 1) {
@@ -631,6 +647,10 @@ function openEvent() {
  */
 function closeEvent() {
   fresh_();
+  var pending = docPending_();
+  if (pending) Logger.log('WARNING: ' + pending + ' Ask Kleros follow-ups are still pending. They can’t be sent once the bot token is removed: ' +
+    'run closeEvent about ' + (DOC_FOLLOW_DAYS + 1) + ' days after the event, or accept that they won’t go out.');
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'docFollowUps') ScriptApp.deleteTrigger(t); });
   var stopped = 0;
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'telegramTick') { ScriptApp.deleteTrigger(t); stopped++; }
@@ -1218,6 +1238,9 @@ function tgUpdate_(cfg, sh, u) {
   // As a group admin the bot would also receive the group's messages: skipped, never stored.
   if (!from || from.is_bot || (msg && !(msg.chat && msg.chat.type === 'private'))) return false;
   var text = q ? '/check' : String(msg.text || '').trim();
+  var doc = /^\/start\s+doc-([a-z0-9-]{1,40})$/.exec(text);
+  if (doc) return tgDoc_(cfg, from, doc[1]);
+  if (/^\/stop\b/i.test(text)) return tgDocStop_(cfg, from);
   var start = /^\/start\s+([A-Za-z0-9_-]{1,64})$/.exec(text);
   var row = start ? rowById_(sh, start[1]) : /^\/(start|check)\b/.test(text) ? findRow_(sh, 'Telegram ID', from.id, true) : -1;
   if (row < 0) {
@@ -1260,6 +1283,100 @@ function tgUpdate_(cfg, sh, u) {
   return !!out.changed;
 }
 
+/* ------------------------------------------------------- Ask Kleros docs */
+
+// The Doc requests tab has a fixed layout (DOCS_HEADERS), header in row 1, data from row 2.
+function docCol_(h) { return DOCS_HEADERS.indexOf(h) + 1; }
+function docVals_(sh, h, n) { return n < 1 ? [] : sh.getRange(2, docCol_(h), n, 1).getValues().map(function (r) { return r[0]; }); }
+
+function docPacks_() { return typeof KLEROS_DOC_PACKS !== 'undefined' ? KLEROS_DOC_PACKS : []; }
+function docPack_(id) { return docPacks_().filter(function (p) { return p.id === id; })[0] || null; }
+function docsUrl_(id) { return String(C.siteUrl || '').replace(/\/+$/, '') + '/docs' + (id ? '#' + id : ''); }
+
+// "/start doc-<id>" from a question's Telegram code: the pack's answer and links, and a row in Doc requests.
+function tgDoc_(cfg, from, id) {
+  var p = docPack_(id);
+  if (!p) { tgSay_(cfg, from.id, 'Here are the questions people ask Kleros most, with their docs: ' + docsUrl_()); return false; }
+  var text = p.title + '\n\n' + p.answer + (p.prompt ? '\n\nGive your agent this prompt:\n' + p.prompt : '') +
+    '\n\nThe Kleros team will check in once, in a week. Not interested? Send /stop.';
+  var keyboard = p.links.slice(0, 5).map(function (l) { return [{ text: l.label, url: l.url }]; });
+  keyboard.push([{ text: 'More questions and answers', url: docsUrl_() }]);
+  tgSay_(cfg, from.id, text, keyboard);
+  var user = from.username ? '@' + from.username : '', name = [from.first_name, from.last_name].join(' ').trim();
+  var due = new Date(Date.now() + DOC_FOLLOW_DAYS * 864e5);
+  var ok = withLock_(10000, function () {
+    var sh = docsSheet_(), n = sh.getLastRow() - 1, ids = docVals_(sh, 'Telegram ID', n), follows = docVals_(sh, 'Follow-up', n);
+    // One follow-up per person: a second topic joins the pending one, and nobody who sent /stop hears from us again.
+    var stopped = false, pending = false;
+    for (var i = 0; i < n; i++) if (String(ids[i]) === String(from.id)) {
+      if (follows[i] === 'Stopped') stopped = true;
+      if (follows[i] === 'Pending') pending = true;
+    }
+    sh.appendRow([new Date(), String(from.id), text_(user), text_(name), text_(p.short), p.id, due,
+      stopped ? 'Stopped' : pending ? 'With earlier request' : 'Pending', C.event]);
+    return true;
+  }, true);
+  return ok ? true : 'busy';
+}
+
+// "/stop": no follow-up for this person.
+function tgDocStop_(cfg, from) {
+  var out = withLock_(10000, function () {
+    var sh = docsSheet_(), n = sh.getLastRow() - 1, ids = docVals_(sh, 'Telegram ID', n), col = docCol_('Follow-up'), hit = 0;
+    for (var i = 0; i < n; i++) if (String(ids[i]) === String(from.id)) { sh.getRange(i + 2, col).setValue('Stopped'); hit++; }
+    return hit;
+  }, true);
+  if (out === undefined) return 'busy';
+  tgSay_(cfg, from.id, out ? 'Done: no more messages from the Kleros booth bot.' : 'You’re all set: there’s nothing scheduled for you.');
+  return !!out;
+}
+
+/**
+ * Daily (trigger from telegramSetup, kept after closeEvent until the follow-ups are sent): one message to everyone
+ * whose doc request is a week old, listing every topic they asked about.
+ */
+function docFollowUps() {
+  fresh_();
+  var cfg = tgConfig_();
+  if (!cfg) return;
+  telegramUpdates_(cfg);   // a late /stop counts before anything is sent
+  var sh = docsSheet_(), n = sh.getLastRow() - 1;
+  if (n < 1) return;
+  var rows = sh.getRange(2, 1, n, DOCS_HEADERS.length).getValues(), col = docCol_('Follow-up'), now = Date.now(), people = {};
+  rows.forEach(function (v, i) {
+    var o = {}; DOCS_HEADERS.forEach(function (h, j) { o[h] = v[j]; });
+    var who = String(o['Telegram ID']);
+    if (!people[who]) people[who] = { name: o['Name'], topics: [], rows: [], due: false, stopped: false };
+    var pp = people[who];
+    if (o['Follow-up'] === 'Stopped') pp.stopped = true;
+    if (o['Follow-up'] === 'Pending' || o['Follow-up'] === 'With earlier request') {
+      pp.rows.push(i + 2);
+      if (pp.topics.indexOf(o['Topic']) < 0) pp.topics.push(o['Topic']);
+      if (o['Follow-up'] === 'Pending' && new Date(o['Follow-up due']).getTime() <= now) pp.due = true;
+    }
+  });
+  var sent = 0;
+  Object.keys(people).forEach(function (who) {
+    var pp = people[who];
+    if (!pp.due || pp.stopped || !pp.rows.length || sent >= 25) return;   // 25 a day keeps well inside Telegram's limits
+    var first = String(pp.name || '').split(' ')[0];
+    tgSay_(cfg, who, 'Hi' + (first ? ' ' + first : '') + '! Last week at the Kleros booth you asked about ' + pp.topics.join(', ') +
+      '. Did you get a chance to look at the docs? If you’re building something with Kleros, tell the team what you need and the right person will follow up.',
+      [[{ text: 'Talk to the Kleros team', url: String(C.siteUrl || '').replace(/\/+$/, '') + '/connect' }],
+       [{ text: 'Questions and answers', url: docsUrl_() }]]);
+    pp.rows.forEach(function (r) { sh.getRange(r, col).setValue('Sent ' + Utilities.formatDate(new Date(), C.timeZone || 'UTC', 'd MMM')); });
+    sent++;
+  });
+  Logger.log('Doc follow-ups sent: ' + sent + '.');
+}
+
+// Doc requests still waiting for their follow-up.
+function docPending_() {
+  if (!ss_().getSheetByName(DOCS)) return 0;
+  var sh = docsSheet_(), n = sh.getLastRow() - 1;
+  return docVals_(sh, 'Follow-up', n).filter(function (v) { return v === 'Pending'; }).length;
+}
+
 /** Run once after adding TELEGRAM_BOT_TOKEN: checks the bot and its group, and answers visitors every minute even when no page is polling. */
 function telegramSetup() {
   fresh_();
@@ -1278,6 +1395,9 @@ function telegramSetup() {
     (probe && probe.ok ? 'working.' : 'NOT working. A group admin who can add admins must make the bot an admin (no permissions needed).'));
   var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'telegramTick'; });
   if (!has) ScriptApp.newTrigger('telegramTick').timeBased().everyMinutes(1).create();
+  var daily = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'docFollowUps'; });
+  if (!daily) ScriptApp.newTrigger('docFollowUps').timeBased().everyDays(1).atHour(11).create();
+  Logger.log('Ask Kleros: doc packs on /start doc-<id>, follow-ups daily (trigger docFollowUps).');
   Logger.log('Answering the bot every minute (trigger telegramTick). closeEvent stops it after the event.');
 }
 

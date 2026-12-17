@@ -357,6 +357,54 @@ scenario('tiers: four-tier ladder with the connect step', () => {
   check('connect step: Four', r.tier === 'Four' && r.tierIndex === 4 && r.steps.connect === true && cell(app, a.id, 'Tier') === 'Four', r);
 });
 
+/* ------------------------------------------------------- Ask Kleros docs */
+
+scenario('docs: Telegram doc pack, one follow-up a week later, /stop', () => {
+  const app = world();
+  const st = app.state;
+  st.props.TELEGRAM_BOT_TOKEN = TOKEN;
+  const docs = () => app.tab('Doc requests');
+  const H = app.globals().DOCS_HEADERS, at = h => H.indexOf(h);
+  const rows = () => app.rows('Doc requests').map(o => H.map(h => o[h]));
+  tgMsg(app, 501, '/start doc-agent-skills');
+  app.run('telegramTick');
+  let m = lastSent(app);
+  check('pack sent with link buttons', m.chat === 501 && /add Kleros to my AI agent/.test(m.text) && /skills\.kleros\.io\/SKILL\.md/.test(m.text) && m.buttons, m);
+  check('a row: Pending, topic, @user', rows().length === 1 && rows()[0][at('Follow-up')] === 'Pending' && rows()[0][at('Pack')] === 'agent-skills' && rows()[0][at('Telegram')] === '@user501', rows());
+  tgMsg(app, 501, '/start doc-market-resolution');
+  tgMsg(app, 777, '/start doc-nope');
+  tgMsg(app, 888, '/start doc-become-juror');
+  app.run('telegramTick');
+  check('second topic joins the pending follow-up', rows()[1][at('Follow-up')] === 'With earlier request', rows());
+  check('unknown pack: the docs page, no row', st.tg.sent.some(x => x.chat === 777 && /\/docs/.test(x.text)) && !rows().some(r => String(r[at('Telegram ID')]) === '777'), st.tg.sent);
+  tgMsg(app, 888, '/stop');
+  app.run('telegramTick');
+  check('/stop: Stopped', rows().filter(r => String(r[at('Telegram ID')]) === '888').every(r => r[at('Follow-up')] === 'Stopped'), rows());
+  const before = st.tg.sent.length;
+  app.run('docFollowUps');
+  check('nothing due yet: no follow-up', st.tg.sent.length === before, st.tg.sent.slice(before));
+  app.rows('Doc requests').forEach(o => { docs().cells[o._row - 1][at('Follow-up due')] = new Date(Date.now() - 864e5); });
+  app.run('docFollowUps');
+  const fu = st.tg.sent.slice(before);
+  check('one follow-up, both topics, to 501 only', fu.length === 1 && fu[0].chat === '501' && /Kleros Skills for agents/.test(fu[0].text) && /The Kleros oracle/.test(fu[0].text), fu);
+  check('rows marked Sent', rows().filter(r => String(r[at('Telegram ID')]) === '501').every(r => /^Sent /.test(r[at('Follow-up')])), rows());
+  app.run('docFollowUps');
+  check('never twice', st.tg.sent.length === before + 1, st.tg.sent.slice(before));
+  check('no lock held while talking to Telegram', st.tg.calls.filter(c => c.method === 'sendMessage').every(c => !c.lockHeld), 0);
+});
+
+scenario('docs: telegramSetup adds the daily follow-up; closeEvent warns and removes it', () => {
+  const app = world();
+  app.state.props.TELEGRAM_BOT_TOKEN = TOKEN;
+  app.run('telegramSetup');
+  check('daily docFollowUps trigger', app.state.triggers.some(t => t.handler === 'docFollowUps'), app.state.triggers.map(t => t.handler));
+  tgMsg(app, 601, '/start doc-what-is-kleros');
+  app.run('telegramTick');
+  app.run('closeEvent');
+  check('closeEvent warns about pending follow-ups', app.state.logs.some(l => /follow-ups are still pending/.test(l)), app.state.logs.slice(-5));
+  check('closeEvent removes the daily trigger', !app.state.triggers.some(t => t.handler === 'docFollowUps'), app.state.triggers.map(t => t.handler));
+});
+
 /* -------------------------------------------------------------- telegram */
 
 scenario('telegram: bot check, tiers, one account per check-in, no lock held', () => {

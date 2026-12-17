@@ -135,7 +135,7 @@ check('focus pipeline + asked for a call: Hot', hot.priority === 'Hot', hot.prio
 
 /* -------------------------------------------------------- generated copies */
 
-[['config.js', 'Config.gs'], ['matching.js', 'Matching.gs']].forEach(([site, gs]) => {
+[['config.js', 'Config.gs'], ['matching.js', 'Matching.gs'], ['docs-packs.js', 'DocPacks.gs']].forEach(([site, gs]) => {
   const p = path.join(ROOT, 'apps-script', gs);
   if (!fs.existsSync(p)) return check('apps-script/' + gs + ' exists (bash scripts/apps-script-bundle.sh)', false, gs);
   const lines = fs.readFileSync(p, 'utf8').split('\n');
