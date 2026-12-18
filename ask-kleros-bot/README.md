@@ -44,4 +44,6 @@ messages stop arriving.
   one message with their handle, topics and what they build. Change `FLAG_SCORE` in `Bot.gs` to tune it.
 - **Privacy:** `/privacy` says what is kept and why; `/stop` means the team won't message first.
 
+`ask-kleros-bot.bundle.gs` is that paste, kept in the repo (regenerate it with `bash scripts/bot-bundle.sh > ask-kleros-bot/ask-kleros-bot.bundle.gs`).
+
 Tests: `node tests/bot.test.js` (Telegram and Claude are mocked).

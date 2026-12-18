@@ -413,8 +413,8 @@ function day_() { return Utilities.formatDate(new Date(), 'UTC', 'd MMM yyyy'); 
 function out_(s) { return ContentService.createTextOutput(s); }
 function privacyText_() {
   return 'What we keep: your Telegram name and username, what you ask here, and what you tell us if you tap “Talk to the team”. ' +
-    'Only the Kleros team sees it, to answer you and follow up. Send /stop and we won’t message you first. To have it deleted, write to the team at ' +
-    (prop_('PRIVACY_CONTACT') || 'weiwei@kleros.io') + '.';
+    'Only the Kleros team sees it, to answer you and follow up. Send /stop and we won’t message you first. To have it deleted, contact the team at ' +
+    (prop_('PRIVACY_CONTACT') || 'https://kleros.io/contact') + '.';
 }
 
 function say_(chat, text, rows) {
