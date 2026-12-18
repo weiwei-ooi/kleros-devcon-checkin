@@ -53,8 +53,11 @@ function setup() {
 
 /** Run after each new deployment: points Telegram at this web app and sets the bot's command menu. */
 function setWebhook() {
-  var url = ScriptApp.getService().getUrl();
+  // The deployed /exec address (Deploy › Manage deployments › Web app URL). Run from the editor, getUrl() can give the
+  // /dev test address, which needs a Google sign-in, so Telegram gets 401: set WEBAPP_URL to the /exec one.
+  var url = prop_('WEBAPP_URL') || ScriptApp.getService().getUrl();
   if (!url) throw new Error('Deploy as a web app first (Deploy › New deployment › Web app).');
+  if (!/\/exec$/.test(url)) throw new Error('Add the script property WEBAPP_URL: the web app URL ending in /exec (Deploy › Manage deployments).');
   var secret = prop_('WEBHOOK_SECRET'); if (!secret) throw new Error('Run setup first.');
   Logger.log(JSON.stringify(api_('setWebhook', { url: url + '?s=' + secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true })));
   api_('setMyCommands', { commands: [

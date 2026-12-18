@@ -21,7 +21,8 @@ Everything is logged in a Google Sheet: **People** (one row per person, with sco
    - `MODEL` (optional, default `claude-haiku-5-5`), `PRIVACY_CONTACT` (optional, the address in /privacy).
 4. **Run `setup`** (pick it in the function menu, Run, accept the permissions).
 5. **Deploy.** Deploy › New deployment › type *Web app* › Execute as *Me*, Who has access *Anyone* › Deploy.
-6. **Run `setWebhook`.** Telegram now sends messages to the script. Message the bot to test.
+6. **Add the script property `WEBAPP_URL`**: the web app URL ending in `/exec` (Deploy › Manage deployments). Then
+   **run `setWebhook`.** Telegram now sends messages to the script. Message the bot to test.
 7. **Team alerts.** Add the bot to the team's Telegram group and send `/teamhere` there (from an admin username).
    Contact requests (🔥) and engaged visitors (👀) are posted there.
 8. On the event sites, set `telegram.bot` in `config.js` to the bot's username, so the Ask Kleros page offers
