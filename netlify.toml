@@ -23,3 +23,11 @@
   from = "/docs"
   to = "/docs.html"
   status = 200
+
+# ask.kleros.io (the general Ask Kleros address, for every event) opens the docs page. Add the domain to this
+# Netlify site and point its DNS here.
+[[redirects]]
+  from = "https://ask.kleros.io/"
+  to = "/docs.html"
+  status = 200
+  force = true

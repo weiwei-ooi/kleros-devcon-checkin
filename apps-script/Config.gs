@@ -13,6 +13,7 @@ var KLEROS_BOOTH_CONFIG = {
   timeZone: 'Asia/Kolkata',
   venue: 'Jio World Centre',
   siteUrl: 'https://devcon.kleros.io',
+  docsUrl: 'https://ask.kleros.io',                 // Ask Kleros (docs.html) for every event: devs point this domain at the site
   slogan: 'Trust at Machine Speed',
   tagline: ['AI agents', 'Agent payments', 'Agentic Court'],
   hero: { lede: 'When your agents, markets or users disagree,', ledeEm: 'who decides?' },

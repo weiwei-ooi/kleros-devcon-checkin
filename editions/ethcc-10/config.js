@@ -12,6 +12,7 @@ var KLEROS_BOOTH_CONFIG = {
   timeZone: 'Europe/Paris',
   venue: 'Palais des Festivals',
   siteUrl: 'https://ethcc.kleros.io',
+  docsUrl: 'https://ask.kleros.io',                 // Ask Kleros (docs.html) for every event: devs point this domain at the site
   slogan: 'Le Jury a tranché',
   tagline: ['Prediction markets', 'AI agents', 'Agentic Court'],
   hero: { lede: 'When a market resolves wrong or an agent deal goes sideways,', ledeEm: 'who decides?' },

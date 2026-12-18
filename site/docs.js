@@ -4,7 +4,9 @@
 (function () {
   var CFG = window.KLEROS_BOOTH_CONFIG || {}, PACKS = window.KLEROS_DOC_PACKS || [];
   var BOT = ((CFG.telegram || {}).bot || '').replace(/^@/, '');
-  var BASE = (CFG.siteUrl || location.origin).replace(/\/+$/, '') + '/docs';
+  // Where the QR sends people: Ask Kleros's own address (config docsUrl, e.g. https://ask.kleros.io, the same for every
+  // event), else this conference site's /docs.
+  var BASE = CFG.docsUrl ? CFG.docsUrl.replace(/\/+$/, '') : (CFG.siteUrl || location.origin).replace(/\/+$/, '') + '/docs';
   var mode = BOT ? 'tg' : 'page', cur = null;
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }

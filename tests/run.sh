@@ -6,7 +6,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=()
-for t in es5.js config.test.js matching.test.js backend.test.js post-event.test.js; do
+for t in es5.js config.test.js matching.test.js backend.test.js bot.test.js post-event.test.js; do
   echo "== tests/$t"
   node "tests/$t" || failed+=("$t")
 done
