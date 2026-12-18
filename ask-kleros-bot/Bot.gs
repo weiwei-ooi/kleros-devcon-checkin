@@ -71,6 +71,50 @@ function setWebhook() {
   Logger.log('Webhook set. Message your bot on Telegram to test.');
 }
 
+/**
+ * Polling mode, the one to use on Apps Script: Google answers Telegram's webhook calls with a redirect (302), which
+ * Telegram counts as a failure, so it retries the first message forever and nothing after it arrives. Here the bot
+ * fetches its own messages instead: a trigger every minute, and each run keeps listening for ~50 s (long polling), so
+ * replies come within seconds. Run startPolling once; stopPolling switches it off.
+ */
+function startPolling() {
+  api_('deleteWebhook', { drop_pending_updates: false });
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'poll') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('poll').timeBased().everyMinutes(1).create();
+  api_('setMyCommands', { commands: [
+    { command: 'start', description: 'Start, and see popular questions' },
+    { command: 'questions', description: 'All the questions people ask most' },
+    { command: 'team', description: 'Talk to the Kleros team' },
+    { command: 'privacy', description: 'What we keep and why' },
+    { command: 'stop', description: 'No more messages from us' }
+  ] });
+  poll();
+  Logger.log('Polling on: the bot checks Telegram continuously (trigger "poll" every minute).');
+}
+function stopPolling() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'poll') ScriptApp.deleteTrigger(t); });
+  Logger.log('Polling off.');
+}
+/* One run: listen for up to ~50 s, handling each message as it arrives. Only one run listens at a time. */
+function poll() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;           // the previous run is still listening
+  var end = Date.now() + 50000, p = PropertiesService.getScriptProperties();
+  try {
+    while (Date.now() < end) {
+      var offset = +(p.getProperty('OFFSET') || 0), wait = Math.max(1, Math.min(25, Math.floor((end - Date.now()) / 1000) - 3));
+      var r = api_('getUpdates', { offset: offset, timeout: wait, allowed_updates: ['message', 'callback_query'] });
+      if (!r.ok) { if (r.error_code === 409) api_('deleteWebhook', {}); break; }
+      (r.result || []).forEach(function (u) {
+        p.setProperty('OFFSET', String(u.update_id + 1));   // never handle an update twice, even if one fails
+        lock.releaseLock();
+        try { handle_(u); } catch (err) { console.error(err && err.stack || err); }
+        lock.tryLock(1000);
+      });
+    }
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
 /** Shows what Telegram thinks of the webhook (errors, pending updates). */
 function webhookInfo() { Logger.log(JSON.stringify(api_('getWebhookInfo', {}))); }
 

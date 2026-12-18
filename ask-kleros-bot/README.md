@@ -48,3 +48,10 @@ messages stop arriving.
 `ask-kleros-bot.bundle.gs` is that paste, kept in the repo (regenerate it with `bash scripts/bot-bundle.sh > ask-kleros-bot/ask-kleros-bot.bundle.gs`).
 
 Tests: `node tests/bot.test.js` (Telegram and Claude are mocked).
+
+## If the bot goes quiet: use polling (recommended)
+
+Apps Script answers Telegram's webhook calls with a redirect (302). Telegram counts that as a failure and keeps retrying
+the first message, so later messages never reach the bot. Run **startPolling** once from the editor instead: it removes
+the webhook and adds a one-minute trigger (`poll`) that listens to Telegram continuously, so replies come within seconds.
+**stopPolling** switches it off. No web-app deployment is needed in this mode.
