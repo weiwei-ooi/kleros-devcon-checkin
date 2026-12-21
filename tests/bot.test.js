@@ -2,21 +2,26 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 let fails = 0;
-const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + 'bot: ' + name); if (!ok) { fails++; console.log('     ', JSON.stringify(info).slice(0, 600)); } };
+const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + 'bot: ' + name); if (!ok) { fails++; console.log('     ', JSON.stringify(info).slice(0, 700)); } };
 
 function world(opts) {
   opts = opts || {};
   const props = Object.assign({ TELEGRAM_BOT_TOKEN: 'T', WEBHOOK_SECRET: 'sec', ADMINS: 'weiwei_ooi' }, opts.props || {});
-  const cache = {}, sent = [], claudeCalls = [];
+  const cache = {}, sent = [], claudeCalls = [], triggers = [];
   const sheets = {};
+  let msgId = 100;
   const sheet = name => {
-    const rows = [];
+    let rows = [];
     const sh = {
-      rows, getName: () => name, getLastRow: () => rows.length,
+      get rows() { return rows; }, getName: () => name, getLastRow: () => rows.length,
+      getLastColumn: () => Math.max(0, ...rows.map(r => r.length)),
       appendRow: r => rows.push(r.slice()),
+      deleteRow: i => rows.splice(i - 1, 1),
+      clear: () => { rows = []; },
       getRange: (r, c, nr, nc) => ({
         getValues: () => Array.from({ length: nr || 1 }, (_, i) => Array.from({ length: nc || 1 }, (_, j) => ((rows[r - 1 + i] || [])[c - 1 + j]) ?? '')),
         setValue: v => { rows[r - 1] = rows[r - 1] || []; rows[r - 1][c - 1] = v; },
+        setValues: vs => vs.forEach((row, i) => { rows[r - 1 + i] = rows[r - 1 + i] || []; row.forEach((v, j) => { rows[r - 1 + i][c - 1 + j] = v; }); }),
         setFontWeight() { return this; }, setBackground() { return this; }
       }),
       setFrozenRows() {}
@@ -24,28 +29,31 @@ function world(opts) {
     return sh;
   };
   const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = sheet(n)), getSheets: () => Object.values(sheets), deleteSheet() {} };
+  const trig = h => ({ timeBased: () => ({ everyHours: () => ({ create: () => triggers.push(h) }), everyDays: () => ({ atHour: () => ({ create: () => triggers.push(h) }) }) }) });
   const ctx = {
     console: { log() {}, error: (...a) => ctx.__errors.push(a.join(' ')) }, __errors: [],
     JSON, Math, Date, String, Number, Object, Array,
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
-    CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { cache[k] = v; } }) },
+    CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ss },
-    Utilities: { formatDate: () => '18 Dec', getUuid: () => 'abc-def' },
+    Utilities: { formatDate: () => '2026-12-21', getUuid: () => 'abc-def' },
     ContentService: { createTextOutput: s => ({ s }) },
-    ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/x/exec' }) },
+    ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/x/exec' }), getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: trig },
     Logger: { log() {} },
     UrlFetchApp: {
       fetch(url, o) {
         const body = JSON.parse(o.payload || '{}');
         if (url.indexOf('api.anthropic.com') >= 0) {
           claudeCalls.push(body);
-          const reply = opts.claude ? opts.claude(body) : null;
+          const sys = body.system[0].text;
+          const kind = /sort inbound requests/.test(sys) ? 'judge' : /^Extract from/.test(sys) ? 'extract' : 'chat';
+          const reply = opts.claude ? opts.claude(kind, body) : null;
           return { getResponseCode: () => reply ? 200 : 500, getContentText: () => JSON.stringify(reply ? { content: [{ type: 'text', text: JSON.stringify(reply) }] } : { error: 'x' }) };
         }
         const method = url.split('/').pop();
         sent.push({ method, body });
-        return { getResponseCode: () => 200, getContentText: () => '{"ok":true,"result":{}}' };
+        return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ok: true, result: { message_id: ++msgId } }) };
       }
     }
   };
@@ -57,90 +65,118 @@ function world(opts) {
   const post = u => ctx.doPost({ parameter: { s: 'sec' }, postData: { contents: JSON.stringify(Object.assign({ update_id: upd++ }, u)) } });
   const user = { id: 42, username: 'vis', first_name: 'Ana', is_bot: false };
   return {
-    ctx, props, sent, claudeCalls, sheets,
+    ctx, props, sent, claudeCalls, sheets, triggers, cache,
     say: (text, from) => post({ message: { from: from || user, chat: { id: (from || user).id, type: 'private' }, text } }),
-    tap: (data, from) => post({ callback_query: { id: 'q' + upd, from: from || user, data, message: { chat: { id: (from || user).id, type: 'private' } } } }),
+    tap: (data, from) => post({ callback_query: { id: 'q' + upd, from: from || user, data, message: { message_id: 5, chat: { id: (from || user).id, type: 'private' } } } }),
+    teamTap: (data, from, mid) => post({ callback_query: { id: 'q' + upd, from, data, message: { message_id: mid || 101, chat: { id: -500, type: 'supergroup' } } } }),
     group: (text, from) => post({ message: { from, chat: { id: -500, type: 'group' }, text } }),
     msgs: () => sent.filter(s => s.method === 'sendMessage').map(s => s.body),
+    toVisitor: id => sent.filter(s => s.method === 'sendMessage' && s.body.chat_id === (id || 42)).map(s => s.body),
+    toTeam: () => sent.filter(s => s.method === 'sendMessage' && String(s.body.chat_id) === '-500').map(s => s.body),
     last: () => sent.filter(s => s.method === 'sendMessage').slice(-1)[0].body,
     people: () => sheets.People.rows, requests: () => (sheets.Requests || { rows: [] }).rows
   };
 }
-const H = ['Telegram ID', 'Telegram', 'Name', 'First seen', 'Last seen', 'Source', 'Questions', 'Packs seen', 'Topics', 'Building', 'Score', 'Flagged to team', 'Contact request', 'Opted out', 'Team notes'];
-const col = h => H.indexOf(h);
+const H = ['Telegram ID', 'Telegram', 'Name', 'First seen', 'Last seen', 'Source', 'Questions', 'Topics', 'Typed', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Language', 'Request', 'Last request', 'Opted out', 'Team notes'];
+const RH = ['ID', 'Time', 'Telegram ID', 'Telegram', 'Name', 'Topic', 'Owner', 'Tier', 'Summary', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Why this tier', 'Asked about', 'Source', 'Language', 'Status', 'Taken by', 'Message ID', 'Reminded'];
+const col = h => H.indexOf(h), rc = h => RH.indexOf(h);
 const btns = m => ((m.reply_markup || {}).inline_keyboard || []).flat().map(b => b.text + '|' + (b.callback_data || b.url));
+const hasTeam = m => btns(m).some(b => /\|team$/.test(b));
 
-// 1. Start, welcome questions, a pack, next questions
+// 1. Setup, start, packs; the team button is earned
 let w = world();
-{ const before = w.sent.length; const r = w.ctx.doPost({ parameter: { s: 'nope' }, postData: { contents: JSON.stringify({ update_id: 999, message: { chat: { id: 1, type: 'private' }, from: { id: 1, first_name: 'X' }, text: 'hi' } }) } }); check('wrong secret ignored, no output (no redirect)', r === undefined && w.sent.length === before, 0); }
+check('setup: Routing seeded, timers made', w.sheets.Routing.rows.length === 11 && w.sheets.Routing.rows[1][3] === 'JuanRah' && w.triggers.join() === 'remind,digest', w.triggers);
+{ const before = w.sent.length; const r = w.ctx.doPost({ parameter: { s: 'nope' }, postData: { contents: '{"update_id":9}' } }); check('wrong secret ignored, no output', r === undefined && w.sent.length === before, 0); }
 w.say('/start');
 let m = w.msgs()[0];
-check('welcome with 4 questions + more', /Kleros assistant/.test(m.text) && btns(m).length === 5 && btns(m).some(b => /p:agent-disputes/.test(b)), btns(m));
-check('a People row for the visitor', w.people().length === 2 && w.people()[1][col('Telegram')] === '@vis', w.people());
+check('welcome invites to tell what they build; 4 questions + more', /Ask Kleros/.test(m.text) && /building something/.test(m.text) && btns(m).length === 5, btns(m));
 w.tap('p:market-resolution');
-let ms = w.msgs();
-check('pack sent with link buttons', /Who decides when a market/.test(ms[1].text) && btns(ms[1]).some(b => /reality\/integration/.test(b)), ms[1]);
-check('next questions + talk to team', /go further/.test(ms[2].text) && btns(ms[2]).some(b => /team$/.test(b)) && btns(ms[2]).some(b => /p:arbitrable-app/.test(b)), btns(ms[2]));
-check('topic counted', w.people()[1][col('Packs seen')] === 1 && /Kleros oracle/.test(w.people()[1][col('Topics')]), w.people()[1]);
+m = w.last();
+check('pack: links + next questions, no team button yet', /Who decides when a market/.test(m.text) && btns(m).some(b => /p:arbitrable-app/.test(b)) && !hasTeam(m), btns(m));
+w.tap('p:arbitrable-app'); w.tap('p:registries');
+check('after 3 questions the team button shows', hasTeam(w.last()), btns(w.last()));
+check('topics counted', /prediction-markets/.test(w.people()[1][col('Topics')]) && w.people()[1][col('Questions')] === 3, w.people()[1]);
 
-// 2. Scanned doc QR
+// 2. Doc QR
 w = world();
 w.say('/start doc-agent-skills');
-ms = w.msgs();
-check('doc QR: greeting then the pack', /scanned/.test(ms[0].text) && /add Kleros to my AI agent/.test(ms[1].text) && /SKILL\.md/.test(ms[1].text), ms.map(x => x.text));
+let ms = w.msgs();
+check('doc QR: greeting then the pack', /scanned/.test(ms[0].text) && /SKILL\.md/.test(ms[1].text), ms.map(x => x.text));
 check('source recorded', w.people()[1][col('Source')] === 'docs page', w.people()[1]);
 
-// 3. Free text without AI: keyword match
+// 3. No AI: keyword match, and "talk to someone" goes to the team flow
 w = world();
 w.say('how do I use kleros as an oracle for my prediction market?');
-ms = w.msgs();
-check('no AI: keyword match to the oracle pack', ms.some(x => /Who decides when a market/.test(x.text)), ms.map(x => x.text));
-w.say('what is the weather in Cannes');
-check('no AI, no match: menu + team', btns(w.last()).some(b => /team$/.test(b)), w.last());
+check('no AI: keyword match', w.msgs().some(x => /Who decides when a market/.test(x.text)), w.msgs().map(x => x.text));
+w.say('can I talk to someone on the team?');
+check('no AI: talk → asks about the project', /what are you building/.test(w.last().text), w.last());
 
-// 4. With AI: answer, links, suggestions as buttons, suggestion tap asks again
-w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: b => ({ reply: 'Kleros Escrow holds the payment until delivery.', packs: ['agent-payments'], suggest: ['Is there an x402 demo?', 'Who are the jurors?'], offer_team: true, builder: true, building: 'agent marketplace', interest: 2 }) });
-w.say('my agents pay each other, what if one doesnt deliver?');
+// 4. AI: a builder is guided, lead fields learnt, team button offered
+const chatAI = (kind, body) => {
+  if (kind === 'judge') return { tier: 'hot', topic: 'prediction-markets', summary: 'Sports prediction market on Base needs dispute resolution', why: 'Live product, clear need' };
+  if (kind === 'extract') return { project: 'Sports prediction market on Base', need: 'resolve disputed markets', link: '', topic: 'prediction-markets' };
+  const last = body.messages[body.messages.length - 1].content;
+  if (/talk to/.test(last)) return { reply: 'Sure, let me connect you.', topic: 'prediction-markets', intent: 'wants_team', lead: {} };
+  return { reply: 'Kleros can resolve disputed markets through Reality.eth. **How** do you settle them today?', topic: 'prediction-markets', packs: ['market-resolution'],
+    suggest: ['How fast is a ruling?', 'Which chains?'], offer_team: true, intent: 'question',
+    lead: { project: 'Sports prediction market on Base', need: 'resolve disputed markets', link: '', role: 'Founder', stage: '' } };
+};
+w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: chatAI });
+w.say('we run a sports prediction market on Base, can kleros help with disputes?');
 m = w.last();
-check('AI reply with pack links, suggestions, team button', /Escrow holds/.test(m.text) && btns(m).some(b => /kleros\.io\/products\/escrow/.test(b)) && btns(m).some(b => /s:0$/.test(b)) && btns(m).some(b => /team$/.test(b)), btns(m));
-check('Claude gets the packs and the rules', /<pack id="agent-payments">/.test(w.claudeCalls[0].system) && /betting words/.test(w.claudeCalls[0].system) && w.claudeCalls[0].model === 'claude-haiku-5-5', 0);
-w.tap('s:0');
-check('suggestion tap asks it, with history', w.claudeCalls.length === 2 && w.claudeCalls[1].messages.length === 3 && w.claudeCalls[1].messages[2].content === 'Is there an x402 demo?', w.claudeCalls[1] && w.claudeCalls[1].messages);
-check('builder signals scored and saved', w.people()[1][col('Building')] === 'agent marketplace' && w.people()[1][col('Score')] >= 6, w.people()[1]);
-check('no team chat yet: flag logged, nothing sent to a group', !w.msgs().some(x => x.chat_id === -500), 0);
+check('AI reply: markdown stripped, links, suggestions, team button', !/\*/.test(m.text) && btns(m).some(b => /s:0$/.test(b)) && hasTeam(m) && btns(m).some(b => /https/.test(b)), m);
+check('system prompt: knowledge, rules, cached', /betting words/.test(w.claudeCalls[0].system[0].text) && w.claudeCalls[0].system[0].cache_control && w.claudeCalls[0].model === 'claude-haiku-5-5', 0);
+check('lead learnt from the conversation', w.people()[1][col('Project')] === 'Sports prediction market on Base' && w.people()[1][col('Role')] === 'Founder', w.people()[1]);
+w.tap('s:1');
+check('suggestion tap: asked with history and what we know', w.claudeCalls[1].messages.length === 3 && /Which chains\?/.test(w.claudeCalls[1].messages[2].content) && /already know.*Project/.test(w.claudeCalls[1].messages[2].content), w.claudeCalls[1].messages);
 
-// 5. Team chat registration and engaged flag
-w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: () => ({ reply: 'Sure.', packs: ['agent-disputes'], suggest: [], offer_team: false, builder: true, building: 'escrow for agents', interest: 3 }) });
-w.group('/teamhere', { id: 9, username: 'mallory' });
-check('/teamhere: non-admin refused', !w.props.TEAM_CHAT_ID, w.props);
+// 5. Talk to the team, hot: one tap for the stage, review, send → team gets a tagged card with claim
 w.group('/teamhere', { id: 7, username: 'WeiWei_Ooi' });
-check('/teamhere: admin sets the team chat', w.props.TEAM_CHAT_ID === '-500', w.props);
-w.say('how do agent disputes work?');
-w.say('and appeals?');
-const flags = w.msgs().filter(x => x.chat_id === '-500' && /Engaged visitor/.test(x.text));
-check('engaged visitor flagged once, with handle', flags.length === 1 && /@vis/.test(flags[0].text) && /t\.me\/vis/.test(flags[0].text), w.msgs().filter(x => x.chat_id === '-500'));
+check('/teamhere by admin sets the team chat', w.props.TEAM_CHAT_ID === '-500', w.props);
+w.tap('team');
+check('known project → only the stage is asked', /where are you at/.test(w.last().text), w.last());
+w.tap('g:now');
+m = w.last();
+check('review card: what will be sent, no promise yet', /pass to the Kleros team/.test(m.text) && !/Juan/.test(m.text) && /Sports prediction market/.test(m.text) && btns(m).some(b => /\|send$/.test(b)) && btns(m).some(b => /\|link$/.test(b)), m.text);
+w.tap('link'); w.say('my link is https://sportsmarket.xyz thanks');
+check('link added, card again', /https:\/\/sportsmarket\.xyz/.test(w.last().text) && /✅ Send/.test(JSON.stringify(w.last().reply_markup)), w.last().text);
+w.tap('send');
+let team = w.toTeam().filter(x => /New lead/.test(x.text));
+check('hot lead posted to the team, tagging @JuanRah, with claim buttons', team.length === 1 && /@JuanRah/.test(team[0].text) && /t\.me\/vis/.test(team[0].text) && /They wrote/.test(team[0].text) && btns(team[0]).some(b => /c:R/.test(b)) && team[0].parse_mode === 'HTML', team);
+check('visitor told who has it', /Juan looks after prediction markets/.test(w.toVisitor().slice(-1)[0].text), w.toVisitor().slice(-1)[0]);
+let req = w.requests()[1];
+check('request row: hot, Juan, message id', req[rc('Tier')] === 'hot' && req[rc('Owner')] === 'Juan' && req[rc('Message ID')] > 0 && req[rc('Link')] === 'https://sportsmarket.xyz', req);
+w.tap('team');
+check('second time: already with Juan, can add a note', /is with Juan/.test(w.last().text), w.last());
+w.say('We also run esports markets');
+check('note forwarded to the team thread', w.toTeam().some(x => /added/.test(x.text) && x.reply_parameters && x.reply_parameters.message_id === req[rc('Message ID')]), w.toTeam());
 
-// 6. Talk to the team: serious → team; explorer → docs
-w = world();
-w.group('/teamhere', { id: 7, username: 'weiwei_ooi' });
-w.say('/team');
-w.say('short');
-check('building too short: asks for more', /say a bit more/.test(w.last().text), w.last());
-w.say('A sports prediction market on Base that needs dispute resolution');
-w.say('seer.example.org');
-w.tap('r:Founder');
-w.tap('t:Now');
-const req = w.requests()[1];
-check('serious request: logged To the team', req && req[8] === 'To the team' && req[5] === 'seer.example.org', w.requests());
-check('team alerted with the details', w.msgs().some(x => x.chat_id === '-500' && /Contact request/.test(x.text) && /Founder/.test(x.text) && /t\.me\/vis/.test(x.text)), 0);
-check('visitor told someone will message', /passed this to the Kleros team/.test(w.msgs().filter(x => x.chat_id === 42).slice(-1)[0].text), 0);
-w.say('/team');
-check('second /team: already in touch', /already in touch/.test(w.last().text), w.last());
-const ex = { id: 55, username: 'stud', first_name: 'Sam', is_bot: false };
-w.say('/team', ex); w.say('I am learning about oracles for my thesis', ex); w.tap('skip', ex); w.tap('r:Other', ex); w.tap('t:Just exploring', ex);
-check('explorer: docs first, not sent to team', w.requests()[2][8] === 'Docs first' && !w.msgs().some(x => x.chat_id === '-500' && /@stud/.test(x.text)) && /community chat/.test(w.last().text), w.requests());
+// 6. Claim from the team chat; second claim refused
+w.teamTap('c:' + req[rc('ID')], { id: 8, username: 'JuanRah' }, req[rc('Message ID')]);
+req = w.requests()[1];
+check('claim: taken by @JuanRah, buttons removed, thread note', req[rc('Taken by')] === '@JuanRah' && req[rc('Status')] === 'Taken' && w.sent.some(s => s.method === 'editMessageReplyMarkup' && /is on it/.test(JSON.stringify(s.body))), req);
+w.teamTap('c:' + req[rc('ID')], { id: 9, username: 'fortuvp' });
+check('second claim refused', w.sent.filter(s => s.method === 'answerCallbackQuery').slice(-1)[0].body.text.indexOf('Already taken') === 0, 0);
 
-// 7. Duplicate delivery handled once; /stop; formula-looking text stored as text
+// 7. Reminder after 24 h for an untaken hot lead → backup tagged once
+w.requests()[1][rc('Status')] = 'New'; w.requests()[1][rc('Taken by')] = ''; w.requests()[1][rc('Time')] = new Date(Date.now() - 25 * 3600e3);
+w.ctx.remind(); w.ctx.remind();
+const rem = w.toTeam().filter(x => /Still open/.test(x.text));
+check('reminder: once, tags the backup', rem.length === 1 && /@FedericoAst1/.test(rem[0].text), rem);
+
+// 8. Warm and cold: no tags; warm in the digest
+const tier = t => (kind, body) => kind === 'judge' ? { tier: t, topic: 'ai-agents', summary: 'Student exploring agents', why: 'Early' } :
+  kind === 'extract' ? { project: 'A student project on AI agents', need: '', link: '', topic: 'ai-agents' } : null;
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_CHAT_ID: '-500' }, claude: tier('warm') });
+w.say('/team'); w.say('A student project on AI agents for my thesis'); w.tap('g:exploring'); w.tap('send');
+check('warm: not posted now, visitor told the team reviews daily', w.toTeam().length === 0 && /every day/.test(w.last().text), w.toTeam());
+w.ctx.digest();
+check('warm: in the daily digest, no @ tags', w.toTeam().length === 1 && /Worth a look/.test(w.toTeam()[0].text) && !/@fortuvp/.test(w.toTeam()[0].text), w.toTeam());
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_CHAT_ID: '-500' }, claude: tier('cold') });
+w.say('/team'); w.say('just curious what this is all about lol'); w.tap('g:exploring'); w.tap('send');
+check('cold: nothing to the team, docs + community', w.toTeam().length === 0 && /community/.test(w.last().text) && w.requests()[1][rc('Status')] === 'Not sent', w.last());
+
+// 9. Robustness: duplicate delivery, /stop, formulas, /reset, daily limit, no errors
 w = world();
 const u = { update_id: 99, message: { from: { id: 3, username: 'x', is_bot: false }, chat: { id: 3, type: 'private' }, text: '/start' } };
 w.ctx.doPost({ parameter: { s: 'sec' }, postData: { contents: JSON.stringify(u) } });
@@ -150,6 +186,31 @@ w.say('/stop', { id: 3, username: 'x', is_bot: false });
 check('/stop recorded', w.people()[1][col('Opted out')] === 'Yes', w.people()[1]);
 w.say('=IMPORTXML("http://x")');
 check('formula text stored safely', w.sheets.Conversations.rows.some(r => r[4] === "'=IMPORTXML(\"http://x\")"), w.sheets.Conversations.rows);
+w.say('/reset', { id: 3, username: 'x', is_bot: false });
+check('/reset refused for non-admins', !/forgotten/.test(w.last().text), w.last());
+const admin = { id: 77, username: 'weiwei_ooi', first_name: 'Wei Wei', is_bot: false };
+w.say('/start', admin); w.say('/reset', admin);
+check('/reset for an admin forgets them', /forgotten/.test(w.last().text) && !w.people().some(r => r[0] === '77'), w.people());
+w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: () => ({ reply: 'ok', topic: '', intent: 'question', lead: {} }) });
+for (let i = 0; i < 82; i++) w.cache['n42' + '2026-12-21'] = String(80);
+w.say('what is kleros');
+check('daily AI limit: falls back to packs', w.claudeCalls.length === 0, w.claudeCalls.length);
 check('no errors logged', w.ctx.__errors.length === 0, w.ctx.__errors);
+
+// 10. Review fixes: a question mid-request is answered; double Send posts once; jurors go to the community
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_CHAT_ID: '-500' }, claude: chatAI });
+w.say('we run a sports prediction market on Base, can kleros help with disputes?');
+w.tap('team');
+w.say('how long does a ruling take?');
+ms = w.toVisitor().slice(-2);
+check('question during the request: answered, then "Send it now?"', /Reality\.eth/.test(ms[0].text) && /isn’t sent yet/.test(ms[1].text), ms.map(x => x.text));
+w.tap('resume'); w.tap('g:now'); w.tap('send'); w.tap('send');
+check('double Send: one lead only', w.toTeam().filter(x => /New lead/.test(x.text)).length === 1 && w.requests().length === 2, w.requests().length);
+w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: () => ({ reply: 'You can stake PNK in a court.', topic: 'jurors', intent: 'question', lead: {} }) });
+w.say('how do I become a juror?'); w.tap('team');
+check('jurors: community chat, no team request', /community chat/.test(w.last().text) && w.requests().length <= 1, w.last());
+w = world({ props: { TEAM_CHAT_ID: '' } });
+w.say('/teamhere', { id: 77, username: 'weiwei_ooi', first_name: 'W', is_bot: false });
+check('/teamhere in a DM needs confirm', !w.props.TEAM_CHAT_ID && /confirm/.test(w.last().text), w.props);
 
 if (fails) { console.log(fails + ' bot test(s) failed.'); process.exit(1); }
