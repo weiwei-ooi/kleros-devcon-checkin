@@ -383,7 +383,9 @@ function answer_(from, text, tapped) {
   if (tapped) say_(from.id, '“' + text + '”');
   var ai = underLimit_(from.id) ? askClaude_(from, me, text) : null;
   if (ai) {
+    if (ai.lead && ai.lead.stage && !/\b(now|live|launch|month|year|soon|explor|research|idea|plan|already|production|curious)/i.test(text)) ai.lead.stage = '';
     if (ai.intent === 'wants_team') {
+      if (ai.reply && !/\?\s*$/.test(ai.reply)) say_(from.id, String(ai.reply).slice(0, 400));
       learn_(from, me, Object.assign({ topic: ai.topic, questions: 1 }, ai.lead || {}));
       log_(from, 'Visitor', text, ai.topic);
       remember_(from.id, text, ai.reply);
@@ -718,10 +720,12 @@ function system_() {
     'GUIDING: if they mention something they build (or their company/protocol), explain how Kleros fits that case, then end with ONE short question that helps the team understand the fit ' +
     '(e.g. what goes wrong today, which chain, how many disputes/markets, who decides now). Ask at most one question per reply, never one they already answered, and none if they are just curious. ' +
     'Suggest up to 3 short follow-up questions they would likely tap next (each under 55 characters, phrased as the visitor would ask).',
-    'TEAM: set intent "wants_team" when they ask to talk to a person, the team, partnerships, a call, a demo, pricing for their project, or support for an integration. ' +
+    'TEAM: set intent "wants_team" ONLY when they explicitly ask to talk to / meet / be contacted by a person or the team (e.g. "can I talk to someone", "let\'s set up a call", "who can I contact"). ' +
+    'A question about whether or how Kleros fits them is NOT wants_team: answer it, and set offer_team true. When intent is wants_team, reply with one short friendly sentence and no question. ' +
     'Set offer_team true when they build something that could use Kleros or ask how to integrate.',
     'TOPICS (pick the one that fits best, or ""): prediction-markets, ai-agents, curation, developers, enterprise, governance, partnerships, jurors, poh, events.',
-    'LEAD: fill lead fields ONLY from what the visitor said (never guess): project (what they build, one line), need (what they want from Kleros), link (URL or handle), role, stage ("Building it now" | "In the next few months" | "Exploring for now" | "").',
+    'LEAD: fill lead fields ONLY from what the visitor said (never guess): project (what they build or their organisation, one line), need (what they want from Kleros), link (URL or handle), role, ' +
+    'stage ("Building it now" | "In the next few months" | "Exploring for now"; leave "" unless they said when).',
     'OUTPUT: only a JSON object, nothing else: {"reply": string, "topic": string, "packs": [up to 2 pack ids whose links help], "suggest": [strings], ' +
     '"offer_team": boolean, "intent": "question" | "wants_team" | "other", "lead": {"project": string, "need": string, "link": string, "role": string, "stage": string}}',
     '<knowledge>\n' + know + '\n</knowledge>',
@@ -734,7 +738,7 @@ function askClaude_(from, me, text) {
     .map(function (k) { return k + ': ' + me[k]; }).join('; ');
   var history = JSON.parse(CacheService.getScriptCache().get('h' + from.id) || '[]');
   var content = (known ? '[What we already know about this visitor: ' + known + ']\n' : '') + text.slice(0, 2000);
-  var out = claude_(system_(), history.concat([{ role: 'user', content: content }]), 700);
+  var out = claude_(system_(), history.concat([{ role: 'user', content: content }]), 700, true);
   if (!out || !out.reply) return null;
   out.reply = String(out.reply).replace(/\*\*?/g, '').replace(/^#+\s*/gm, '');
   if (out.topic && !route_(out.topic, true)) out.topic = '';
@@ -774,7 +778,7 @@ function extract_(text) {
     [{ role: 'user', content: text.slice(0, 1500) }], 200);
 }
 
-function claude_(system, messages, maxTokens) {
+function claude_(system, messages, maxTokens, plainOk) {
   var key = prop_('ANTHROPIC_API_KEY');
   if (!key) return null;
   try {
@@ -788,7 +792,8 @@ function claude_(system, messages, maxTokens) {
     if (res.getResponseCode() !== 200) { console.error('Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300)); return null; }
     var body = JSON.parse(res.getContentText()), raw = (body.content || []).map(function (c) { return c.text || ''; }).join('');
     if (body.stop_reason === 'max_tokens') console.error('Claude answer cut off (max_tokens)');
-    return JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
+    try { return JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); }
+    catch (e) { return plainOk ? (raw.trim() ? { reply: raw.trim().slice(0, 1500), intent: 'other', lead: {} } : null) : null; }  // e.g. a polite refusal in plain text
   } catch (err) { console.error(err); return null; }
 }
 
