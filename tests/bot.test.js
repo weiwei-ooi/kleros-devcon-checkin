@@ -217,6 +217,7 @@ check('/teamhere in a DM needs confirm', !w.props.TEAM_CHAT_ID && /confirm/.test
 w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_CHAT_ID: '-500' }, claude: chatAI });
 w.say('we run a sports prediction market on Base, can kleros help with disputes?');
 w.tap('team'); w.tap('g:now'); w.tap('send');
+w.props.TEAM_IDS = JSON.stringify({ juanrah: '8' });
 const card = w.toTeam().filter(x => /New lead/.test(x.text))[0];
 check('card says how to reply through the bot, with a Ref', /Reply to this message/.test(card.text) && /Ref R/.test(card.text), card.text);
 const mid = w.requests()[1][rc('Message ID')];
@@ -235,9 +236,22 @@ check('"Ask the assistant instead" returns to the AI', w.claudeCalls.length === 
 
 // 12. Direct to the owner: Juan started the bot → hot prediction-market leads go to Juan's own chat; he replies there
 w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: chatAI });
-const juan = { id: 8, username: 'JuanRah', first_name: 'Juan', is_bot: false };
+const juan = { id: 8, username: 'JuanRah', first_name: 'Juan', is_bot: false }, wei = { id: 77, username: 'weiwei_ooi', first_name: 'Wei Wei', is_bot: false };
+w.say('/start', wei);
+check('first admin is set up automatically', JSON.parse(w.props.TEAM_IDS).weiwei_ooi === '77' && /set up as Kleros team/.test(w.last().text), w.props.TEAM_IDS);
 w.say('/start', juan);
-check('team member /start: team welcome naming their topics', /set up as Kleros team/.test(w.last().text) && /prediction markets/.test(w.last().text) && JSON.parse(w.props.TEAM_IDS).juanrah === '8', w.last().text);
+check('Juan (username on the list) is only a candidate until approved', /admin needs to confirm/.test(w.toVisitor(8).slice(-1)[0].text) && !JSON.parse(w.props.TEAM_IDS).juanrah, w.props.TEAM_IDS);
+const ask = w.msgs().filter(x => String(x.chat_id) === '77' && /wants to join/.test(x.text));
+check('admin is asked to approve, with Telegram ID', ask.length === 1 && /ID 8/.test(ask[0].text) && btns(ask[0]).some(b => /ap:8:juanrah/.test(b)), ask);
+const fake = { id: 66, username: 'totally_federico', first_name: 'Federico', last_name: 'Ast', is_bot: false };
+w.say('/start', fake);
+check('a fake "Federico" (display name only) is just a visitor', !/set up as Kleros team|admin needs to confirm/.test(w.toVisitor(66).slice(-1)[0].text) && w.msgs().filter(x => /wants to join/.test(x.text)).length === 1, w.toVisitor(66).slice(-1)[0].text);
+w.ctx.doPost({ parameter: { s: 'sec' }, postData: { contents: JSON.stringify({ update_id: 6999, callback_query: { id: 'qa', from: fake, data: 'ap:66:juanrah', message: { message_id: 3, chat: { id: 66, type: 'private' } } } }) } });
+check('a non-admin can’t approve anyone', !JSON.parse(w.props.TEAM_IDS).juanrah, w.props.TEAM_IDS);
+w.ctx.doPost({ parameter: { s: 'sec' }, postData: { contents: JSON.stringify({ update_id: 6998, callback_query: { id: 'qb', from: wei, data: 'ap:8:juanrah', message: { message_id: 3, chat: { id: 77, type: 'private' } } } }) } });
+check('admin approves Juan → confirmed', JSON.parse(w.props.TEAM_IDS).juanrah === '8' && /confirmed/.test(w.toVisitor(8).slice(-1)[0].text), w.props.TEAM_IDS);
+w.say('/start', juan);
+check('team member /start: team welcome naming their topics', /set up as Kleros team/.test(w.last().text) && /prediction markets/.test(w.last().text), w.last().text);
 w.say('we run a sports prediction market on Base, can kleros help with disputes?');
 w.tap('team'); w.tap('g:now'); w.tap('send');
 const dm = w.msgs().filter(x => String(x.chat_id) === '8' && /New lead for you/.test(x.text));
