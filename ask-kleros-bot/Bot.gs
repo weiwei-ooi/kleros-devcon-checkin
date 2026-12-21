@@ -145,13 +145,11 @@ function handle_(u) {
   if (!m || !m.from || m.from.is_bot) return;
   var text = String(m.text || m.caption || '').trim();
   if (m.chat.type !== 'private') {                  // groups: team chat registration, and team replies relayed to visitors
-    noteTeam_(m.from);
     if (/^\/teamhere\b/.test(text)) return teamHere_(m);
     if (m.migrate_to_chat_id && String(m.chat.id) === prop_('TEAM_CHAT_ID')) PropertiesService.getScriptProperties().setProperty('TEAM_CHAT_ID', String(m.migrate_to_chat_id));
     if (String(m.chat.id) === prop_('TEAM_CHAT_ID') && m.reply_to_message && text && isTeam_(m.from)) return relayToVisitor_(m, text);
     return;
   }
-  noteTeam_(m.from);
   if (m.reply_to_message && text && isTeam_(m.from) && /\bRef R[0-9A-Z]{5,}\b/.test(m.reply_to_message.text || '')) return relayToVisitor_(m, text);
   if (!text) return say_(m.from.id, 'I can read text messages. Ask me anything about Kleros, or tap /questions.');
   onText_(m.from, text.slice(0, 3000));
@@ -168,6 +166,7 @@ function onText_(from, text) {
   if (/^\/stop\b/.test(text)) { person_(from); update_(from.id, { 'Opted out': 'Yes' }); return say_(from.id, 'Done: we won’t message you first. You can still ask me anything here.'); }
   if (/^\/teamhere\b/.test(text)) return teamHere_({ from: from, chat: { id: from.id }, text: text });
   if (/^\/reset\b/.test(text)) return reset_(from);
+  if (/^\/joinkleros\b/.test(text)) return join_(from);
   if (/^\//.test(text)) return say_(from.id, 'I don’t know that command. Try /questions, /team, or just type your question.');
   var relay = relayOf_(from);
   if (relay) return relayToTeam_(from, relay, text);
@@ -186,10 +185,6 @@ function onText_(from, text) {
 function looksLikeQuestion_(t) { return /\?\s*$/.test(t) || /^(how|what|can|could|does|do|is|are|why|which|where|when|who|will|should)\b/i.test(t); }
 
 function onStart_(from, payload) {
-  if (!payload && !isTeam_(from) && from.username && teamNames_().indexOf(lc_(from.username)) >= 0) {
-    return say_(from.id, 'Hi ' + (from.first_name || '') + '! Your username is on the Kleros team list. An admin needs to confirm it’s really you; ' +
-      'you’ll get a message here as soon as that’s done. Meanwhile you can ask me anything.');
-  }
   if (isTeam_(from) && !payload) {
     var mine = routes_().filter(function (r) { return [r.ownerTg, r.backupTg].map(lc_).indexOf(lc_(from.username)) >= 0; });
     say_(from.id, 'Hi ' + (from.first_name || '') + '! You’re set up as Kleros team. When a visitor asks about ' +
@@ -610,20 +605,26 @@ function teamIds_() { return JSON.parse(prop_('TEAM_IDS') || '{}'); }
 function saveTeam_(ids) { PropertiesService.getScriptProperties().setProperty('TEAM_IDS', JSON.stringify(ids)); }
 function adminNames_() { return String(prop_('ADMINS') || '').split(/[\s,@]+/).map(lc_).filter(Boolean); }
 function approvedAdmins_() { var ids = teamIds_(); return adminNames_().filter(function (a) { return ids[a]; }).map(function (a) { return ids[a]; }); }
-function noteTeam_(u) {
-  if (!u || !u.username || isTeam_(u) || teamNames_().indexOf(lc_(u.username)) < 0) return false;
+/* A Kleros team member sends /joinkleros once. The bot never guesses who is team from a name or username on its own. */
+function join_(u) {
+  if (isTeam_(u)) return onStart_(u, '');
+  if (!u.username || teamNames_().indexOf(lc_(u.username)) < 0) {
+    return say_(u.id, 'This is for Kleros team members only. If you’re on the team, ask Wei Wei to add your Telegram username' +
+      (u.username ? ' (@' + u.username + ')' : '') + ' to the Ask Kleros team list, then send /joinkleros again.');
+  }
   var ids = teamIds_(), k = lc_(u.username);
-  if (adminNames_().indexOf(k) >= 0 && !approvedAdmins_().length) { ids[k] = String(u.id); saveTeam_(ids); return true; }   // first admin bootstraps
+  if (adminNames_().indexOf(k) >= 0 && !approvedAdmins_().length) { ids[k] = String(u.id); saveTeam_(ids); return onStart_(u, ''); }   // first admin
   var c = CacheService.getScriptCache();
-  if (c.get('asked' + u.id)) return false;
-  c.put('asked' + u.id, '1', 21600);
-  var name = [u.first_name, u.last_name].join(' ').trim();
-  approvedAdmins_().forEach(function (chat) {
-    sendTo_(chat, '🔐 <b>' + esc_(name) + '</b> (@' + esc_(u.username) + ', Telegram ID ' + u.id + ') wants to join Ask Kleros as team, to receive leads for @' + esc_(u.username) +
-      ' in the Routing tab.\n\nOnly approve if you’re sure this is really them (e.g. check with them on Slack).',
-      [[{ text: '✅ Approve', callback_data: 'ap:' + u.id + ':' + k }, { text: '✖️ Reject', callback_data: 'rj:' + u.id + ':' + k }]]);
-  });
-  return false;
+  if (!c.get('asked' + u.id)) {
+    c.put('asked' + u.id, '1', 21600);
+    var name = [u.first_name, u.last_name].join(' ').trim();
+    approvedAdmins_().forEach(function (chat) {
+      sendTo_(chat, '🔐 <b>' + esc_(name) + '</b> (@' + esc_(u.username) + ') sent /joinkleros: they want to receive Ask Kleros leads as team.\n\n' +
+        'Only approve if you know it’s really them (e.g. they told you on Slack).',
+        [[{ text: '✅ Approve', callback_data: 'ap:' + u.id + ':' + k }, { text: '✖️ Reject', callback_data: 'rj:' + u.id + ':' + k }]]);
+    });
+  }
+  say_(u.id, 'Thanks! I’ve asked Wei Wei to confirm it’s you. You’ll get a message here as soon as she does.');
 }
 function onApproval_(q) {
   var m = /^(ap|rj):(\d+):(\w+)$/.exec(q.data || '');
@@ -631,7 +632,9 @@ function onApproval_(q) {
   var ids = teamIds_();
   if (m[1] === 'ap') {
     ids[m[3]] = m[2]; saveTeam_(ids);
-    say_(m[2], 'You’re confirmed as Kleros team on Ask Kleros 🎉 Send /start to see which leads will come to you.');
+    say_(m[2], 'You’re confirmed as Kleros team 🎉 Send /start to see which leads will come to you.');
+  } else {
+    say_(m[2], 'Your /joinkleros request wasn’t approved. If that’s a mistake, ask Wei Wei.');
   }
   api_('answerCallbackQuery', { callback_query_id: q.id, text: m[1] === 'ap' ? 'Approved.' : 'Rejected.' });
   if (q.message) api_('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id,
