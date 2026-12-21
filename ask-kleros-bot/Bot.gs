@@ -105,6 +105,12 @@ function setWebhook() {
   Logger.log('Webhook set. Message your bot on Telegram to test.');
 }
 
+/** Diagnostics from the editor: one real question through Claude, logs the answer (or the error). */
+function testClaude() {
+  var out = claude_(system_(), [{ role: 'user', content: 'We run a sports prediction market on Base. Sometimes results get disputed. Could Kleros help?' }], 700);
+  Logger.log(out ? JSON.stringify(out).slice(0, 1500) : 'No answer: see the error above (key, model, credits).');
+}
+
 /** Shows what Telegram thinks of the webhook (errors, pending updates). */
 function webhookInfo() { Logger.log(JSON.stringify(api_('getWebhookInfo', {}))); }
 
@@ -646,11 +652,13 @@ function claude_(system, messages, maxTokens) {
     var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      payload: JSON.stringify({ model: prop_('MODEL') || DEFAULT_MODEL, max_tokens: maxTokens || 600,
+      // No extended thinking: it would use up max_tokens before the answer and add seconds of delay.
+      payload: JSON.stringify({ model: prop_('MODEL') || DEFAULT_MODEL, max_tokens: (maxTokens || 600) + 400, thinking: { type: 'disabled' },
         system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages: messages })
     });
     if (res.getResponseCode() !== 200) { console.error('Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300)); return null; }
     var body = JSON.parse(res.getContentText()), raw = (body.content || []).map(function (c) { return c.text || ''; }).join('');
+    if (body.stop_reason === 'max_tokens') console.error('Claude answer cut off (max_tokens)');
     return JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
   } catch (err) { console.error(err); return null; }
 }
