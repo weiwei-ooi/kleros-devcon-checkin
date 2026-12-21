@@ -173,6 +173,7 @@ var ROUTING_SEED = [
 ];
 var PIPELINES = ['prediction-markets', 'ai-agents', 'curation', 'developers', 'enterprise', 'governance', 'partnerships'];
 var STAGES = { now: 'Building it now', soon: 'In the next few months', exploring: 'Exploring for now' };
+var ENT_STAGES = { now: 'Needs a solution now', soon: 'Planning it this year', exploring: 'Just learning' };
 var DEFAULT_MODEL = 'claude-haiku-5-5';
 var COMMUNITY = 'https://t.me/kleros';
 var DAILY_AI_LIMIT = 80;          // AI answers per person per day; after that, doc packs (stops abuse running up costs)
@@ -336,7 +337,7 @@ function onButton_(from, data) {
   }
   var st = state_(from.id);
   if (data.indexOf('g:') === 0 && STAGES[data.slice(2)] && st.step && (st.project || st.need)) {
-    st.stage = STAGES[data.slice(2)]; st.step = 'review'; setState_(from.id, st);
+    st.stage = st.topic === 'enterprise' ? ENT_STAGES[data.slice(2)] : STAGES[data.slice(2)]; st.step = 'review'; setState_(from.id, st);
     return review_(from, st);
   }
   if (data === 'resume' && st.step) return nextStep_(from, st);
@@ -385,7 +386,6 @@ function answer_(from, text, tapped) {
   if (ai) {
     if (ai.lead && ai.lead.stage && !/\b(now|live|launch|month|year|soon|explor|research|idea|plan|already|production|curious)/i.test(text)) ai.lead.stage = '';
     if (ai.intent === 'wants_team') {
-      if (ai.reply && !/\?\s*$/.test(ai.reply)) say_(from.id, String(ai.reply).slice(0, 400));
       learn_(from, me, Object.assign({ topic: ai.topic, questions: 1 }, ai.lead || {}));
       log_(from, 'Visitor', text, ai.topic);
       remember_(from.id, text, ai.reply);
@@ -449,7 +449,7 @@ function nextStep_(from, st) {
   if (!st.stage) {
     st.step = 'stage'; setState_(from.id, st);
     var ent = st.topic === 'enterprise';
-    return say_(from.id, 'Last thing: where are you at?', [
+    return say_(from.id, 'Sure! One quick question so I can pass this to the right person: where are you at?', [
       [{ text: ent ? 'We need a solution now' : 'Building it now', callback_data: 'g:now' }],
       [{ text: ent ? 'Planning it this year' : 'In the next few months', callback_data: 'g:soon' }],
       [{ text: ent ? 'Just learning' : 'Exploring for now', callback_data: 'g:exploring' }],
