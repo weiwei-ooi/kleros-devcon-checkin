@@ -493,6 +493,7 @@ function teamStep_(from, st, text) {
     if (x.topic) st.topic = x.topic;
     learn_(from, person_(from), { project: st.project, need: st.need, link: st.link, topic: st.topic });
     log_(from, 'Visitor', text, st.topic);
+    remember_(from.id, text, '');
     return nextStep_(from, st);
   }
   if (st.step === 'link') {
