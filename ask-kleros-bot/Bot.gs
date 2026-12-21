@@ -53,6 +53,7 @@ function setup() {
 
 /** Run after each new deployment: points Telegram at this web app and sets the bot's command menu. */
 function setWebhook() {
+  stopPolling();
   // The deployed /exec address (Deploy › Manage deployments › Web app URL). Run from the editor, getUrl() can give the
   // /dev test address, which needs a Google sign-in, so Telegram gets 401: set WEBAPP_URL to the /exec one.
   var url = prop_('WEBAPP_URL') || ScriptApp.getService().getUrl();
@@ -121,14 +122,14 @@ function webhookInfo() { Logger.log(JSON.stringify(api_('getWebhookInfo', {})));
 /* --------------------------------------------------------------- webhook */
 
 function doPost(e) {
-  if (!e || !e.parameter || e.parameter.s !== prop_('WEBHOOK_SECRET')) return out_('no');
-  var u; try { u = JSON.parse(e.postData.contents); } catch (err) { return out_('bad'); }
-  // Telegram may deliver an update twice (Apps Script answers with a redirect); handle each one once.
-  var cache = CacheService.getScriptCache(), key = 'u' + u.update_id;
-  if (cache.get(key)) return out_('dup');
+  // Return nothing: text output makes Apps Script answer with a redirect (302), which Telegram counts as a failure
+  // and keeps retrying. With no output Google answers 200 directly, so each message arrives once, instantly.
+  if (!e || !e.parameter || e.parameter.s !== prop_('WEBHOOK_SECRET')) return;
+  var u; try { u = JSON.parse(e.postData.contents); } catch (err) { return; }
+  var cache = CacheService.getScriptCache(), key = 'u' + u.update_id;   // handle each update once, whatever happens
+  if (cache.get(key)) return;
   cache.put(key, '1', 21600);
   try { handle_(u); } catch (err) { console.error(err && err.stack || err); }
-  return out_('ok');
 }
 
 function doGet() { return out_('Ask Kleros bot is running.'); }
