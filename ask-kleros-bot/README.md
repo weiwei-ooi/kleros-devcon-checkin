@@ -28,6 +28,11 @@ Each request is rated by Claude:
   requests daily.
 - **Cold** (no project, curious, spam): kept in the Sheet only. The visitor gets the docs and the community chat.
 
+**Relay (nobody's personal Telegram needed):** the owner replies to the lead card in the leads group, and the bot
+delivers it to the visitor as "💬 Juan from Kleros: …". The visitor's answers come back under the same card. Replying
+also claims the lead. The visitor can tap "Ask the assistant instead" to go back to the AI. Anyone can still message
+the visitor directly from the link on the card.
+
 The daily digest also lists people who typed 4+ questions without asking for the team.
 
 ## The Sheet

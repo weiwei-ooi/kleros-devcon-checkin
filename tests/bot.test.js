@@ -71,13 +71,13 @@ function world(opts) {
     teamTap: (data, from, mid) => post({ callback_query: { id: 'q' + upd, from, data, message: { message_id: mid || 101, chat: { id: -500, type: 'supergroup' } } } }),
     group: (text, from) => post({ message: { from, chat: { id: -500, type: 'group' }, text } }),
     msgs: () => sent.filter(s => s.method === 'sendMessage').map(s => s.body),
-    toVisitor: id => sent.filter(s => s.method === 'sendMessage' && s.body.chat_id === (id || 42)).map(s => s.body),
+    toVisitor: id => sent.filter(s => s.method === 'sendMessage' && String(s.body.chat_id) === String(id || 42)).map(s => s.body),
     toTeam: () => sent.filter(s => s.method === 'sendMessage' && String(s.body.chat_id) === '-500').map(s => s.body),
     last: () => sent.filter(s => s.method === 'sendMessage').slice(-1)[0].body,
     people: () => sheets.People.rows, requests: () => (sheets.Requests || { rows: [] }).rows
   };
 }
-const H = ['Telegram ID', 'Telegram', 'Name', 'First seen', 'Last seen', 'Source', 'Questions', 'Topics', 'Typed', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Language', 'Request', 'Last request', 'Opted out', 'Team notes'];
+const H = ['Telegram ID', 'Telegram', 'Name', 'First seen', 'Last seen', 'Source', 'Questions', 'Topics', 'Typed', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Language', 'Request', 'Last request', 'Relay', 'Opted out', 'Team notes'];
 const RH = ['ID', 'Time', 'Telegram ID', 'Telegram', 'Name', 'Topic', 'Owner', 'Tier', 'Summary', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Why this tier', 'Asked about', 'Source', 'Language', 'Status', 'Taken by', 'Message ID', 'Reminded'];
 const col = h => H.indexOf(h), rc = h => RH.indexOf(h);
 const btns = m => ((m.reply_markup || {}).inline_keyboard || []).flat().map(b => b.text + '|' + (b.callback_data || b.url));
@@ -212,5 +212,25 @@ check('jurors: community chat, no team request', /community chat/.test(w.last().
 w = world({ props: { TEAM_CHAT_ID: '' } });
 w.say('/teamhere', { id: 77, username: 'weiwei_ooi', first_name: 'W', is_bot: false });
 check('/teamhere in a DM needs confirm', !w.props.TEAM_CHAT_ID && /confirm/.test(w.last().text), w.props);
+
+// 11. Relay: the team replies to the lead card in the group; the visitor answers through the bot
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_CHAT_ID: '-500' }, claude: chatAI });
+w.say('we run a sports prediction market on Base, can kleros help with disputes?');
+w.tap('team'); w.tap('g:now'); w.tap('send');
+const card = w.toTeam().filter(x => /New lead/.test(x.text))[0];
+check('card says how to reply through the bot, with a Ref', /Reply to this message/.test(card.text) && /Ref R/.test(card.text), card.text);
+const mid = w.requests()[1][rc('Message ID')];
+w.ctx.doPost({ parameter: { s: 'sec' }, postData: { contents: JSON.stringify({ update_id: 5000, message: { message_id: 900, from: { id: 8, username: 'JuanRah', first_name: 'Juan' },
+  chat: { id: -500, type: 'supergroup' }, text: 'Hi Ana! Happy to help, when can we chat?', reply_to_message: { message_id: mid, text: card.text } } }) } });
+m = w.toVisitor().slice(-1)[0];
+check('team reply reaches the visitor as "Juan from Kleros"', /Juan from Kleros/.test(m.text) && /when can we chat/.test(m.text), m);
+check('replying claims the lead', w.requests()[1][rc('Taken by')] === '@JuanRah' && w.requests()[1][rc('Status')] === 'In conversation', w.requests()[1]);
+w.say('Tomorrow at 3pm CET works');
+const back = w.toTeam().slice(-1)[0];
+check('visitor answer goes back under the card, not to the AI', /Tomorrow at 3pm/.test(back.text) && back.reply_parameters.message_id === mid && /Passed on/.test(w.last().text) || /Tomorrow at 3pm/.test(back.text), back);
+const calls = w.claudeCalls.length; w.say('another one'); 
+check('while in conversation, no AI call', w.claudeCalls.length === calls, 0);
+w.tap('endrelay'); w.say('how fast is a ruling?');
+check('"Ask the assistant instead" returns to the AI', w.claudeCalls.length === calls + 1, w.claudeCalls.length);
 
 if (fails) { console.log(fails + ' bot test(s) failed.'); process.exit(1); }

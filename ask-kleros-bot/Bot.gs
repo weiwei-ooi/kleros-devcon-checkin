@@ -24,7 +24,7 @@
 
 var PEOPLE = 'People', CONVOS = 'Conversations', REQUESTS = 'Requests', ROUTING = 'Routing';
 var PEOPLE_HEADERS = ['Telegram ID', 'Telegram', 'Name', 'First seen', 'Last seen', 'Source', 'Questions', 'Topics',
-  'Typed', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Language', 'Request', 'Last request', 'Opted out', 'Team notes'];
+  'Typed', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Language', 'Request', 'Last request', 'Relay', 'Opted out', 'Team notes'];
 var CONVO_HEADERS = ['Time', 'Telegram ID', 'Telegram', 'From', 'Text', 'Topic'];
 var REQUEST_HEADERS = ['ID', 'Time', 'Telegram ID', 'Telegram', 'Name', 'Topic', 'Owner', 'Tier', 'Summary', 'Project',
   'Need', 'Link', 'Role', 'Stage', 'Why this tier', 'Asked about', 'Source', 'Language', 'Status', 'Taken by', 'Message ID', 'Reminded'];
@@ -135,8 +135,10 @@ function handle_(u) {
   var m = u.message;
   if (!m || !m.from || m.from.is_bot) return;
   var text = String(m.text || m.caption || '').trim();
-  if (m.chat.type !== 'private') {                  // groups: only the team chat registration
-    if (/^\/teamhere\b/.test(text)) teamHere_(m);
+  if (m.chat.type !== 'private') {                  // groups: team chat registration, and team replies relayed to visitors
+    if (/^\/teamhere\b/.test(text)) return teamHere_(m);
+    if (m.migrate_to_chat_id && String(m.chat.id) === prop_('TEAM_CHAT_ID')) PropertiesService.getScriptProperties().setProperty('TEAM_CHAT_ID', String(m.migrate_to_chat_id));
+    if (String(m.chat.id) === prop_('TEAM_CHAT_ID') && m.reply_to_message && text) return relayToVisitor_(m, text);
     return;
   }
   if (!text) return say_(m.from.id, 'I can read text messages. Ask me anything about Kleros, or tap /questions.');
@@ -155,6 +157,8 @@ function onText_(from, text) {
   if (/^\/teamhere\b/.test(text)) return teamHere_({ from: from, chat: { id: from.id }, text: text });
   if (/^\/reset\b/.test(text)) return reset_(from);
   if (/^\//.test(text)) return say_(from.id, 'I don’t know that command. Try /questions, /team, or just type your question.');
+  var relay = relayOf_(from);
+  if (relay) return relayToTeam_(from, relay, text);
   var st = state_(from.id);
   if (st.step && st.step !== 'project' && st.step !== 'link' && looksLikeQuestion_(text)) {
     // A real question in the middle of the request: answer it, keep the request open.
@@ -187,6 +191,7 @@ function onStart_(from, payload) {
 
 function onButton_(from, data) {
   if (data === 'menu') return menu_(from.id);
+  if (data === 'endrelay') { person_(from); update_(from.id, { Relay: '' }); return say_(from.id, 'You’re back with the assistant: ask me anything. (Messages you send now come to me, not the team.)'); }
   if (data === 'team') return askTeam_(from);
   if (data.indexOf('p:') === 0) return sendPack_(from, data.slice(2));
   if (data.indexOf('s:') === 0) {                    // a suggested follow-up question: asked as if typed
@@ -431,6 +436,7 @@ function leadCard_(row, from, r, tag, recent) {
     recent.forEach(function (m) { t.push('“' + esc_(String(m).slice(0, 200)) + '”'); });
   }
   if (row['Why this tier']) t.push('', '<i>' + esc_(row['Why this tier']) + '</i>');
+  t.push('', '↩️ Reply to this message to answer them through the bot (they won’t see your Telegram), or message them directly. Ref ' + row.ID);
   return t.join('\n');
 }
 
@@ -449,6 +455,48 @@ function onTeamButton_(q) {
     api_('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id,
       reply_markup: { inline_keyboard: [[{ text: taken ? '✋ ' + who + ' is on it' : '— not a fit (' + who + ')', callback_data: 'done' }]] } });
   }
+}
+
+/* ------------------------------------------------------------- relay */
+// The team answers a lead by replying to its card (or to a relayed message) in the leads group. The bot passes it on,
+// so nobody's personal Telegram or privacy settings matter. The visitor's answers come back under the same card.
+
+function relayToVisitor_(m, text) {
+  var ref = /\bRef (R[0-9A-Z]{5,})\b/.exec(m.reply_to_message.text || m.reply_to_message.caption || '');
+  if (!ref) return;
+  var req = findRequest_(ref[1]);
+  if (!req) return;
+  var name = String(m.from.first_name || 'The team').trim();
+  var ok = api_('sendMessage', { chat_id: req['Telegram ID'], text: '💬 ' + name + ' from Kleros:\n\n' + text.slice(0, 3500) +
+    '\n\n(Just reply here, I’ll pass it on.)', disable_web_page_preview: true,
+    reply_markup: { inline_keyboard: [[{ text: 'Ask the assistant instead', callback_data: 'endrelay' }]] } });
+  if (!ok) return teamSay_('⚠️ Couldn’t deliver this: they may have blocked the bot. Ref ' + req.ID, null, m.message_id);
+  api_('setMessageReaction', { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] });
+  var visitor = findRow_(PEOPLE, PEOPLE_HEADERS, req['Telegram ID']);
+  if (visitor) update_(req['Telegram ID'], { Relay: req.ID + ' ' + new Date().toISOString() });
+  if (!req['Taken by']) {
+    setRequest_(req._row, { 'Taken by': m.from.username ? '@' + m.from.username : name, Status: 'In conversation' });
+    if (req['Message ID']) api_('editMessageReplyMarkup', { chat_id: m.chat.id, message_id: +req['Message ID'],
+      reply_markup: { inline_keyboard: [[{ text: '💬 ' + name + ' is talking to them', callback_data: 'done' }]] } });
+  }
+  log_({ id: req['Telegram ID'], username: String(req.Telegram || '').replace(/^@/, '') }, 'Team (' + name + ')', text, req.Topic);
+}
+
+/* A visitor is "in a conversation" with the team for 14 days after the team's last message. */
+function relayOf_(from) {
+  var me = findRow_(PEOPLE, PEOPLE_HEADERS, from.id);
+  var r = me && /^(R[0-9A-Z]+) (\S+)$/.exec(me.Relay || '');
+  if (!r || Date.now() - new Date(r[2]).getTime() > 14 * 86400e3) return null;
+  return r[1];
+}
+
+function relayToTeam_(from, reqId, text) {
+  var req = findRequest_(reqId);
+  if (!req || !prop_('TEAM_CHAT_ID')) { update_(from.id, { Relay: '' }); return answer_(from, text); }
+  var res = teamSay_('↩️ ' + mention_(from) + ':\n' + esc_(text.slice(0, 3500)) + '\n\n<i>Reply to this to answer. Ref ' + req.ID + '</i>', null, +req['Message ID'] || null);
+  log_(from, 'Visitor → team', text, req.Topic);
+  if (res) say_(from.id, '✓ Passed on to the team.', [[{ text: 'Ask the assistant instead', callback_data: 'endrelay' }]]);
+  else say_(from.id, 'Sorry, I couldn’t pass that on right now. Please try again in a bit.');
 }
 
 /** Hourly: hot leads nobody took within REMIND_AFTER_H hours → tag the backup once. */
