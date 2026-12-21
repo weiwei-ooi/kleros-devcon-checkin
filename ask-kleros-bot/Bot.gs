@@ -27,7 +27,7 @@ var PEOPLE_HEADERS = ['Telegram ID', 'Telegram', 'Name', 'First seen', 'Last see
   'Typed', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Language', 'Request', 'Last request', 'Relay', 'Opted out', 'Team notes'];
 var CONVO_HEADERS = ['Time', 'Telegram ID', 'Telegram', 'From', 'Text', 'Topic'];
 var REQUEST_HEADERS = ['ID', 'Time', 'Telegram ID', 'Telegram', 'Name', 'Topic', 'Owner', 'Tier', 'Summary', 'Project',
-  'Need', 'Link', 'Role', 'Stage', 'Why this tier', 'Asked about', 'Source', 'Language', 'Status', 'Taken by', 'Message ID', 'Reminded'];
+  'Need', 'Link', 'Role', 'Stage', 'Why this tier', 'Asked about', 'Source', 'Language', 'Status', 'Taken by', 'Message ID', 'Reminded', 'Handler chat'];
 var ROUTING_HEADERS = ['Topic ID', 'Topic', 'Owner', 'Owner Telegram', 'Backup', 'Backup Telegram'];
 // Who looks after what. Only the first run writes this into the Routing tab; after that the tab is the truth.
 var ROUTING_SEED = [
@@ -80,7 +80,8 @@ function setup() {
   var p = PropertiesService.getScriptProperties();
   if (!p.getProperty('WEBHOOK_SECRET')) p.setProperty('WEBHOOK_SECRET', Utilities.getUuid().replace(/-/g, ''));
   if (!p.getProperty('ADMINS')) p.setProperty('ADMINS', 'weiwei_ooi');
-  tab_(PEOPLE, PEOPLE_HEADERS); tab_(CONVOS, CONVO_HEADERS); tab_(REQUESTS, REQUEST_HEADERS);
+  tab_(PEOPLE, PEOPLE_HEADERS); tab_(CONVOS, CONVO_HEADERS);
+  tab_(REQUESTS, REQUEST_HEADERS).getRange(1, 1, 1, REQUEST_HEADERS.length).setValues([REQUEST_HEADERS]);
   var r = tab_(ROUTING, ROUTING_HEADERS);
   if (r.getLastRow() === 1) ROUTING_SEED.forEach(function (row) { r.appendRow(row); });
   migratePeople_();
@@ -148,6 +149,8 @@ function handle_(u) {
     if (String(m.chat.id) === prop_('TEAM_CHAT_ID') && m.reply_to_message && text) return relayToVisitor_(m, text);
     return;
   }
+  noteTeam_(m.from);
+  if (m.reply_to_message && text && isTeam_(m.from) && /\bRef R[0-9A-Z]{5,}\b/.test(m.reply_to_message.text || '')) return relayToVisitor_(m, text);
   if (!text) return say_(m.from.id, 'I can read text messages. Ask me anything about Kleros, or tap /questions.');
   onText_(m.from, text.slice(0, 3000));
 }
@@ -181,6 +184,15 @@ function onText_(from, text) {
 function looksLikeQuestion_(t) { return /\?\s*$/.test(t) || /^(how|what|can|could|does|do|is|are|why|which|where|when|who|will|should)\b/i.test(t); }
 
 function onStart_(from, payload) {
+  if (isTeam_(from) && !payload) {
+    var mine = routes_().filter(function (r) { return [r.ownerTg, r.backupTg].map(lc_).indexOf(lc_(from.username)) >= 0; });
+    say_(from.id, 'Hi ' + (from.first_name || '') + '! You’re set up as Kleros team. When a visitor asks about ' +
+      (mine.length ? mine.map(function (r) { return r.label + (lc_(r.backupTg) === lc_(from.username) ? ' (as backup)' : ''); }).join(', ') : 'your topics') +
+      ' and looks like a real lead, I’ll message you here with who they are and what they need. You decide whether to reach out:\n\n' +
+      '• Tap “I’ll take it”, then message them directly, or reply to my message and I’ll pass it on (they won’t see your Telegram).\n' +
+      '• Less urgent requests come in one short summary a day.\n\nYou can also use me like any visitor: ask me anything.');
+    return;
+  }
   var me = person_(from);
   var doc = /^doc-([a-z0-9-]{1,40})$/.exec(payload), src = /^ev-([A-Za-z0-9_-]{1,40})$/.exec(payload);
   if (!me.Source && (src || doc)) update_(from.id, { Source: src ? src[1] : 'docs page' });
@@ -350,9 +362,7 @@ function teamStep_(from, st, text) {
     var nc = CacheService.getScriptCache(); nc.put('notes' + from.id, String(+(nc.get('notes' + from.id) || 0) + 1), 7 * 86400);
     var req = lastRequest_(from.id);
     log_(from, 'Visitor', '[note] ' + text, req ? req.Topic : '');
-    if (req && req['Message ID'] && prop_('TEAM_CHAT_ID')) {
-      teamSay_('📝 ' + mention_(from) + ' added:\n' + esc_(text.slice(0, 800)), null, +req['Message ID']);
-    }
+    if (req) sendTo_(req['Handler chat'] || prop_('TEAM_CHAT_ID'), '📝 ' + mention_(from) + ' added:\n' + esc_(text.slice(0, 800)) + '\n<i>Ref ' + req.ID + '</i>', null, +req['Message ID'] || null);
     return say_(from.id, 'Passed on. Thanks!');
   }
   if (st.step === 'project') {
@@ -403,9 +413,10 @@ function send_(from, st) {
     'Language': from.language_code || '', 'Status': 'New', 'Taken by': '', 'Message ID': '', 'Reminded': '' };
   var tier = j.tier;
   if (tier === 'hot') {
-    var res = teamSay_(leadCard_(row, from, r, true, recent), [[{ text: '✋ I’ll take it', callback_data: 'c:' + id }, { text: 'Not a fit', callback_data: 'x:' + id }]]);
-    if (res && res.result) row['Message ID'] = res.result.message_id;
-    else { row.Status = 'Undelivered (no team chat): see the Sheet'; tier = 'warm'; }
+    var d = deliver_([r.ownerTg, r.backupTg], function (direct) { return leadCard_(row, from, r, !direct, recent); },
+      [[{ text: '✋ I’ll take it', callback_data: 'c:' + id }, { text: 'Not a fit', callback_data: 'x:' + id }]]);
+    if (d) { row['Message ID'] = d.messageId; row['Handler chat'] = d.chat; }
+    else { row.Status = 'Undelivered: nobody on the team has started the bot yet'; tier = 'warm'; }
   }
   if (tier === 'cold') row.Status = 'Not sent';
   append_(REQUESTS, REQUEST_HEADERS, REQUEST_HEADERS.map(function (h) { return row[h]; }));
@@ -425,8 +436,8 @@ function send_(from, st) {
 /* ------------------------------------------------------------- the team */
 
 function leadCard_(row, from, r, tag, recent) {
-  var t = ['🔥 New lead · ' + esc_(r.label)];
-  if (tag) t.push(tagOf_(r.owner, r.ownerTg) + ' (backup: ' + esc_(r.backup || '–') + ')');
+  var t = [tag ? '🔥 New lead · ' + esc_(r.label) : '🔥 New lead for you · ' + esc_(r.label)];
+  if (tag) t.push('For ' + tagOf_(r.owner, r.ownerTg) + ' (backup: ' + esc_(r.backup || '–') + ')');
   t.push('');
   t.push('<b>' + esc_(row.Summary || row.Project) + '</b>');
   t.push('From: ' + mention_(from));
@@ -457,7 +468,7 @@ function onTeamButton_(q) {
     if (!req) return api_('answerCallbackQuery', { callback_query_id: q.id, text: 'Request not found.' });
     if (req['Taken by']) return api_('answerCallbackQuery', { callback_query_id: q.id, text: 'Already taken by ' + req['Taken by'] + '.', show_alert: true });
     var taken = data[0] === 'c';
-    setRequest_(req._row, { 'Taken by': who, 'Status': taken ? 'Taken' : 'Not a fit' });
+    setRequest_(req._row, { 'Taken by': who, 'Status': taken ? 'Taken' : 'Not a fit', 'Handler chat': q.message ? String(q.message.chat.id) : req['Handler chat'] });
   } finally { lock.releaseLock(); }
   api_('answerCallbackQuery', { callback_query_id: q.id, text: taken ? 'It’s yours. Message them on Telegram.' : 'Marked as not a fit.' });
   if (q.message) {
@@ -479,13 +490,14 @@ function relayToVisitor_(m, text) {
   var ok = api_('sendMessage', { chat_id: req['Telegram ID'], text: '💬 ' + name + ' from Kleros:\n\n' + text.slice(0, 3500) +
     '\n\n(Just reply here, I’ll pass it on.)', disable_web_page_preview: true,
     reply_markup: { inline_keyboard: [[{ text: 'Ask the assistant instead', callback_data: 'endrelay' }]] } });
-  if (!ok) return teamSay_('⚠️ Couldn’t deliver this: they may have blocked the bot. Ref ' + req.ID, null, m.message_id);
+  if (!ok) return sendTo_(m.chat.id, '⚠️ Couldn’t deliver this: they may have blocked the bot. Ref ' + req.ID, null, m.message_id);
   api_('setMessageReaction', { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] });
   var visitor = findRow_(PEOPLE, PEOPLE_HEADERS, req['Telegram ID']);
   if (visitor) update_(req['Telegram ID'], { Relay: req.ID + ' ' + new Date().toISOString() });
+  setRequest_(req._row, { 'Handler chat': String(m.chat.id) });
   if (!req['Taken by']) {
     setRequest_(req._row, { 'Taken by': m.from.username ? '@' + m.from.username : name, Status: 'In conversation' });
-    if (req['Message ID']) api_('editMessageReplyMarkup', { chat_id: m.chat.id, message_id: +req['Message ID'],
+    if (req['Message ID'] && String(req['Handler chat']) === String(m.chat.id)) api_('editMessageReplyMarkup', { chat_id: m.chat.id, message_id: +req['Message ID'],
       reply_markup: { inline_keyboard: [[{ text: '💬 ' + name + ' is talking to them', callback_data: 'done' }]] } });
   }
   log_({ id: req['Telegram ID'], username: String(req.Telegram || '').replace(/^@/, '') }, 'Team (' + name + ')', text, req.Topic);
@@ -501,50 +513,56 @@ function relayOf_(from) {
 
 function relayToTeam_(from, reqId, text) {
   var req = findRequest_(reqId);
-  if (!req || !prop_('TEAM_CHAT_ID')) { update_(from.id, { Relay: '' }); return answer_(from, text); }
-  var res = teamSay_('↩️ ' + mention_(from) + ':\n' + esc_(text.slice(0, 3500)) + '\n\n<i>Reply to this to answer. Ref ' + req.ID + '</i>', null, +req['Message ID'] || null);
+  var chat = req && (req['Handler chat'] || prop_('TEAM_CHAT_ID'));
+  if (!chat) { update_(from.id, { Relay: '' }); return answer_(from, text); }
+  var res = sendTo_(chat, '↩️ ' + mention_(from) + ':\n' + esc_(text.slice(0, 3500)) + '\n\n<i>Reply to this to answer. Ref ' + req.ID + '</i>', null, +req['Message ID'] || null);
   log_(from, 'Visitor → team', text, req.Topic);
   if (res) say_(from.id, '✓ Passed on to the team.', [[{ text: 'Ask the assistant instead', callback_data: 'endrelay' }]]);
   else say_(from.id, 'Sorry, I couldn’t pass that on right now. Please try again in a bit.');
 }
 
-/** Hourly: hot leads nobody took within REMIND_AFTER_H hours → tag the backup once. */
+/** Hourly: hot leads nobody took within REMIND_AFTER_H hours → sent to the backup once (or the owner again). */
 function remind() {
-  if (!prop_('TEAM_CHAT_ID')) return;
   readRequests_().forEach(function (q) {
     if (q.Tier !== 'hot' || q.Status !== 'New' || q.Reminded || !q['Message ID']) return;
     if (Date.now() - new Date(q.Time).getTime() < REMIND_AFTER_H * 3600e3) return;
     var r = route_(q.Topic);
-    teamSay_('⏰ Still open after ' + REMIND_AFTER_H + ' h. ' + tagOf_(r.backup, r.backupTg) + ', can you take it? (or ' + tagOf_(r.owner, r.ownerTg) + ')', null, +q['Message ID']);
+    var html = '⏰ Nobody has picked this up in ' + REMIND_AFTER_H + ' h (it went to ' + esc_(q.Owner) + '). Can you take it?\n\n<b>' + esc_(q.Summary || q.Project) + '</b>\n' +
+      'From: ' + userLink_(q['Telegram ID'], q.Name, q.Telegram) + (q.Link ? '\nLink: ' + esc_(q.Link) : '') + (q.Need ? '\nLooking for: ' + esc_(q.Need) : '') +
+      '\n\n↩️ Reply to this message to answer them through the bot, or message them directly. Ref ' + q.ID;
+    var d = deliver_([r.backupTg, r.ownerTg], function () { return html; }, [[{ text: '✋ I’ll take it', callback_data: 'c:' + q.ID }, { text: 'Not a fit', callback_data: 'x:' + q.ID }]]);
     setRequest_(q._row, { Reminded: new Date() });
   });
 }
 
-/** Daily: one quiet message with yesterday's warm leads and people who asked a lot without asking for the team. */
+/** Daily: each owner gets one quiet message with their warm leads; admins also get people who asked a lot. */
 function digest() {
-  if (!prop_('TEAM_CHAT_ID')) return;
-  var since = Date.now() - 24 * 3600e3, warm = [], busy = [];
-  readRequests_().forEach(function (q) { if (q.Tier === 'warm' && new Date(q.Time).getTime() >= since) warm.push(q); });
-  var sh = tab_(PEOPLE, PEOPLE_HEADERS), n = sh.getLastRow() - 1;
+  var since = Date.now() - 24 * 3600e3, byOwner = {};
+  readRequests_().forEach(function (q) {
+    if (q.Tier !== 'warm' || new Date(q.Time).getTime() < since) return;
+    var r = route_(q.Topic), k = lc_(r.ownerTg) || lc_(r.backupTg) || '_';
+    (byOwner[k] = byOwner[k] || []).push(q);
+  });
+  Object.keys(byOwner).forEach(function (k) {
+    var t = ['☀️ Ask Kleros: requests for you from the last 24 h (not urgent). Reply to this message with a Ref to answer one through the bot, or message them directly.', ''];
+    byOwner[k].forEach(function (q) {
+      t.push('• ' + esc_(q.Summary || q.Project) + ' · ' + userLink_(q['Telegram ID'], q.Name, q.Telegram) + (q.Stage ? ' · ' + esc_(q.Stage) : '') + ' · Ref ' + q.ID);
+    });
+    chunks_(t).forEach(function (c) { deliver_([k === '_' ? '' : k], function () { return c; }); });
+  });
+  var busy = [], sh = tab_(PEOPLE, PEOPLE_HEADERS), n = sh.getLastRow() - 1;
   if (n > 0) sh.getRange(2, 1, n, PEOPLE_HEADERS.length).getValues().forEach(function (v) {
     var o = {}; PEOPLE_HEADERS.forEach(function (h, j) { o[h] = v[j]; });
     if (new Date(o['Last seen']).getTime() >= since && (+o.Typed || 0) >= 4 && !o.Request && !o['Opted out']) busy.push(o);
   });
-  if (!warm.length && !busy.length) return;
-  var t = ['☀️ Ask Kleros, last 24 h'];
-  if (warm.length) {
-    t.push('', '<b>Worth a look</b> (not urgent):');
-    warm.forEach(function (q) {
-      t.push('• ' + esc_(q.Summary || q.Project) + ' · ' + userLink_(q['Telegram ID'], q.Name, q.Telegram) + ' · ' + esc_(q.Owner) + (q.Stage ? ' · ' + esc_(q.Stage) : ''));
-    });
-  }
   if (busy.length) {
-    t.push('', '<b>Asked a lot</b> (didn’t ask for the team):');
+    var t2 = ['👀 Ask Kleros: people who asked a lot in the last 24 h but didn’t ask for the team:', ''];
     busy.slice(0, 15).forEach(function (o) {
-      t.push('• ' + userLink_(o['Telegram ID'], o.Name, o.Telegram) + ' · ' + o.Typed + ' questions typed' + (o.Topics ? ' · ' + esc_(o.Topics) : '') + (o.Project ? ' · ' + esc_(o.Project) : ''));
+      t2.push('• ' + userLink_(o['Telegram ID'], o.Name, o.Telegram) + ' · ' + o.Typed + ' questions' + (o.Topics ? ' · ' + esc_(o.Topics) : '') + (o.Project ? ' · ' + esc_(o.Project) : ''));
     });
+    var admins = String(prop_('ADMINS') || '').split(/[\s,@]+/).filter(Boolean);
+    chunks_(t2).forEach(function (c) { deliver_(admins.length ? admins : [''], function () { return c; }); });
   }
-  chunks_(t).forEach(function (c) { teamSay_(c); });
 }
 function chunks_(lines) {
   var out = [], cur = '';
@@ -560,6 +578,49 @@ function teamHere_(m) {
   PropertiesService.getScriptProperties().setProperty('TEAM_CHAT_ID', String(m.chat.id));
   say_(m.chat.id, 'Done: new leads will be posted here, tagging the right person (see the Routing tab in the Sheet). ' +
     'Tap “I’ll take it” on a lead to claim it. Leads nobody takes in ' + REMIND_AFTER_H + ' h go to the backup, and a short digest comes once a day.');
+}
+
+/* The team: everyone named in the Routing tab (and ADMINS). The bot can only message people who have started it, so
+   each person opens @AskKlerosBot once and taps Start; the bot remembers their chat. */
+function routes_() {
+  route_('partnerships');
+  return JSON.parse(CacheService.getScriptCache().get('routing') || '[]').map(function (h) {
+    return { id: h[0], label: h[1], owner: h[2], ownerTg: String(h[3] || '').replace(/^@/, ''), backup: h[4], backupTg: String(h[5] || '').replace(/^@/, '') };
+  });
+}
+function lc_(s) { return String(s || '').replace(/^@/, '').toLowerCase(); }
+function teamNames_() {
+  var names = String(prop_('ADMINS') || '').split(/[\s,@]+/).map(lc_).filter(Boolean);
+  routes_().forEach(function (r) { [r.ownerTg, r.backupTg].forEach(function (u) { if (u) names.push(lc_(u)); }); });
+  return names;
+}
+function isTeam_(u) { return !!(u && u.username && teamNames_().indexOf(lc_(u.username)) >= 0); }
+function teamIds_() { return JSON.parse(prop_('TEAM_IDS') || '{}'); }
+function noteTeam_(u) {
+  if (!isTeam_(u)) return;
+  var ids = teamIds_(), k = lc_(u.username);
+  if (ids[k] !== String(u.id)) { ids[k] = String(u.id); PropertiesService.getScriptProperties().setProperty('TEAM_IDS', JSON.stringify(ids)); }
+}
+/* Sends to the first of these usernames who has started the bot; else to the team group (if set); else to the admins. */
+function deliver_(usernames, htmlFor, rows) {
+  var ids = teamIds_(), tries = [];
+  usernames.forEach(function (u) { if (u && ids[lc_(u)]) tries.push({ chat: ids[lc_(u)], direct: true }); });
+  if (prop_('TEAM_CHAT_ID')) tries.push({ chat: prop_('TEAM_CHAT_ID'), direct: false });
+  String(prop_('ADMINS') || '').split(/[\s,@]+/).forEach(function (a) { if (a && ids[lc_(a)]) tries.push({ chat: ids[lc_(a)], direct: false }); });
+  for (var i = 0; i < tries.length; i++) {
+    var res = sendTo_(tries[i].chat, htmlFor(tries[i].direct), rows);
+    if (res && res.result) return { chat: String(tries[i].chat), messageId: res.result.message_id, direct: tries[i].direct };
+  }
+  console.log('Lead not delivered: nobody on the team has started the bot.');
+  return null;
+}
+function sendTo_(chat, html, rows, replyTo) {
+  chat = String(chat || '').replace(/^'/, '');   // group ids start with '-': the Sheet may keep them as '-123
+  if (!chat) return null;
+  var body = { chat_id: chat, text: html.slice(0, 4000), parse_mode: 'HTML', disable_web_page_preview: true };
+  if (rows) body.reply_markup = { inline_keyboard: rows };
+  if (replyTo) body.reply_parameters = { message_id: replyTo, allow_sending_without_reply: true };
+  return api_('sendMessage', body);
 }
 
 function teamSay_(html, rows, replyTo) {

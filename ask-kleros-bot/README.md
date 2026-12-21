@@ -19,21 +19,20 @@ random taps.
 
 ## What the team sees
 
-Each request is rated by Claude:
-- **Hot** (named project or organisation, real need Kleros meets, now or within months): posted at once in the
-  leads group, tagging the topic owner from the **Routing** tab, with the visitor's link, project, what they wrote,
-  where they came from. Buttons: **✋ I'll take it** / **Not a fit**. Not taken in 24 h → the backup is tagged.
-  The visitor is told who has it.
-- **Warm** (real but vague or early): in the daily digest at 9:00, no tags. The visitor is told the team reviews
-  requests daily.
-- **Cold** (no project, curious, spam): kept in the Sheet only. The visitor gets the docs and the community chat.
+Everyone in the Routing tab opens @AskKlerosBot once and taps **Start** (a bot can only message people who started
+it). From then on the bot messages **only the person who owns the topic**, in their own chat with the bot:
 
-**Relay (nobody's personal Telegram needed):** the owner replies to the lead card in the leads group, and the bot
-delivers it to the visitor as "💬 Juan from Kleros: …". The visitor's answers come back under the same card. Replying
-also claims the lead. The visitor can tap "Ask the assistant instead" to go back to the AI. Anyone can still message
-the visitor directly from the link on the card.
+- **Hot** (named project or organisation, real need Kleros meets, now or within months): "🔥 New lead for you" with
+  who they are, their project, link, what they wrote and where they came from. Buttons: **✋ I'll take it** /
+  **Not a fit**. The owner decides whether to reach out: message them directly from the link, or **reply to the
+  card** and the bot passes it on as "💬 Juan from Kleros: …" (their answers come back in the same chat, so nobody's
+  personal Telegram is shared). Not taken in 24 h → sent to the backup.
+- **Warm** (real but vague or early): one quiet summary a day to the owner.
+- **Cold** (no project, curious, spam): kept in the Sheet only.
+- If neither the owner nor the backup has started the bot, the lead goes to the catch-all chat (`/teamhere`) or the
+  admins, so nothing is lost.
 
-The daily digest also lists people who typed 4+ questions without asking for the team.
+Admins also get a daily list of people who typed 4+ questions without asking for the team.
 
 ## The Sheet
 
@@ -46,7 +45,7 @@ The daily digest also lists people who typed 4+ questions without asking for the
 ## Commands
 
 /start, /questions, /team, /privacy, /stop for everyone. Admins (script property `ADMINS`, Telegram usernames):
-`/teamhere` in the leads group (once), `/reset` in a DM to be forgotten and test as a new visitor.
+`/teamhere` in a chat to make it the catch-all for leads nobody has started the bot for, `/reset` in a DM to be forgotten and test as a new visitor.
 
 ## Setup and updates
 

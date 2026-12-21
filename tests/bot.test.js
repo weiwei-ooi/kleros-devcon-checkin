@@ -78,7 +78,7 @@ function world(opts) {
   };
 }
 const H = ['Telegram ID', 'Telegram', 'Name', 'First seen', 'Last seen', 'Source', 'Questions', 'Topics', 'Typed', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Language', 'Request', 'Last request', 'Relay', 'Opted out', 'Team notes'];
-const RH = ['ID', 'Time', 'Telegram ID', 'Telegram', 'Name', 'Topic', 'Owner', 'Tier', 'Summary', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Why this tier', 'Asked about', 'Source', 'Language', 'Status', 'Taken by', 'Message ID', 'Reminded'];
+const RH = ['ID', 'Time', 'Telegram ID', 'Telegram', 'Name', 'Topic', 'Owner', 'Tier', 'Summary', 'Project', 'Need', 'Link', 'Role', 'Stage', 'Why this tier', 'Asked about', 'Source', 'Language', 'Status', 'Taken by', 'Message ID', 'Reminded', 'Handler chat'];
 const col = h => H.indexOf(h), rc = h => RH.indexOf(h);
 const btns = m => ((m.reply_markup || {}).inline_keyboard || []).flat().map(b => b.text + '|' + (b.callback_data || b.url));
 const hasTeam = m => btns(m).some(b => /\|team$/.test(b));
@@ -161,8 +161,8 @@ check('second claim refused', w.sent.filter(s => s.method === 'answerCallbackQue
 // 7. Reminder after 24 h for an untaken hot lead → backup tagged once
 w.requests()[1][rc('Status')] = 'New'; w.requests()[1][rc('Taken by')] = ''; w.requests()[1][rc('Time')] = new Date(Date.now() - 25 * 3600e3);
 w.ctx.remind(); w.ctx.remind();
-const rem = w.toTeam().filter(x => /Still open/.test(x.text));
-check('reminder: once, tags the backup', rem.length === 1 && /@FedericoAst1/.test(rem[0].text), rem);
+const rem = w.toTeam().filter(x => /Nobody has picked this up/.test(x.text));
+check('reminder: once, with claim buttons', rem.length === 1 && btns(rem[0]).some(b => /c:R/.test(b)), rem);
 
 // 8. Warm and cold: no tags; warm in the digest
 const tier = t => (kind, body) => kind === 'judge' ? { tier: t, topic: 'ai-agents', summary: 'Student exploring agents', why: 'Early' } :
@@ -171,7 +171,7 @@ w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_CHAT_ID: '-500' }, claude: tie
 w.say('/team'); w.say('A student project on AI agents for my thesis'); w.tap('g:exploring'); w.tap('send');
 check('warm: not posted now, visitor told the team reviews daily', w.toTeam().length === 0 && /every day/.test(w.last().text), w.toTeam());
 w.ctx.digest();
-check('warm: in the daily digest, no @ tags', w.toTeam().length === 1 && /Worth a look/.test(w.toTeam()[0].text) && !/@fortuvp/.test(w.toTeam()[0].text), w.toTeam());
+check('warm: in the daily digest, no @ tags', w.toTeam().length === 1 && /requests for you/.test(w.toTeam()[0].text) && !/@fortuvp/.test(w.toTeam()[0].text), w.toTeam());
 w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_CHAT_ID: '-500' }, claude: tier('cold') });
 w.say('/team'); w.say('just curious what this is all about lol'); w.tap('g:exploring'); w.tap('send');
 check('cold: nothing to the team, docs + community', w.toTeam().length === 0 && /community/.test(w.last().text) && w.requests()[1][rc('Status')] === 'Not sent', w.last());
@@ -232,5 +232,24 @@ const calls = w.claudeCalls.length; w.say('another one');
 check('while in conversation, no AI call', w.claudeCalls.length === calls, 0);
 w.tap('endrelay'); w.say('how fast is a ruling?');
 check('"Ask the assistant instead" returns to the AI', w.claudeCalls.length === calls + 1, w.claudeCalls.length);
+
+// 12. Direct to the owner: Juan started the bot → hot prediction-market leads go to Juan's own chat; he replies there
+w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: chatAI });
+const juan = { id: 8, username: 'JuanRah', first_name: 'Juan', is_bot: false };
+w.say('/start', juan);
+check('team member /start: team welcome naming their topics', /set up as Kleros team/.test(w.last().text) && /prediction markets/.test(w.last().text) && JSON.parse(w.props.TEAM_IDS).juanrah === '8', w.last().text);
+w.say('we run a sports prediction market on Base, can kleros help with disputes?');
+w.tap('team'); w.tap('g:now'); w.tap('send');
+const dm = w.msgs().filter(x => String(x.chat_id) === '8' && /New lead for you/.test(x.text));
+check('hot lead goes to Juan’s own chat, nobody else', dm.length === 1 && !w.msgs().some(x => String(x.chat_id) === '-500') && btns(dm[0]).some(b => /c:R/.test(b)), w.msgs().map(x => [x.chat_id, x.text.slice(0, 40)]));
+const ref = /Ref (R[0-9A-Z]+)/.exec(dm[0].text)[1];
+w.ctx.doPost({ parameter: { s: 'sec' }, postData: { contents: JSON.stringify({ update_id: 7000, message: { message_id: 950, from: juan, chat: { id: 8, type: 'private' },
+  text: 'Hey! Juan here, happy to help with Base.', reply_to_message: { message_id: 1, text: dm[0].text } } }) } });
+check('Juan replies to the card in his chat → visitor gets it', /Juan from Kleros/.test(w.toVisitor().slice(-1)[0].text), w.toVisitor().slice(-1)[0]);
+w.say('great, thanks Juan');
+check('visitor answer goes back to Juan’s chat', w.msgs().some(x => String(x.chat_id) === '8' && /great, thanks Juan/.test(x.text)), 0);
+w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: chatAI });
+w.say('we run a sports prediction market on Base, can kleros help with disputes?'); w.tap('team'); w.tap('g:now'); w.tap('send');
+check('nobody started the bot: request kept as undelivered, visitor not promised a name', /reviews new requests/.test(w.last().text) && /Undelivered/.test(w.requests()[1][rc('Status')]), w.last().text);
 
 if (fails) { console.log(fails + ' bot test(s) failed.'); process.exit(1); }
