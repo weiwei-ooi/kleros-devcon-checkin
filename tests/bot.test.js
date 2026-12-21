@@ -72,7 +72,7 @@ const btns = m => ((m.reply_markup || {}).inline_keyboard || []).flat().map(b =>
 
 // 1. Start, welcome questions, a pack, next questions
 let w = world();
-check('wrong secret ignored', w.ctx.doPost({ parameter: { s: 'nope' }, postData: { contents: '{}' } }).s === 'no', 0);
+{ const before = w.sent.length; const r = w.ctx.doPost({ parameter: { s: 'nope' }, postData: { contents: JSON.stringify({ update_id: 999, message: { chat: { id: 1, type: 'private' }, from: { id: 1, first_name: 'X' }, text: 'hi' } }) } }); check('wrong secret ignored, no output (no redirect)', r === undefined && w.sent.length === before, 0); }
 w.say('/start');
 let m = w.msgs()[0];
 check('welcome with 4 questions + more', /Kleros assistant/.test(m.text) && btns(m).length === 5 && btns(m).some(b => /p:agent-disputes/.test(b)), btns(m));
