@@ -110,7 +110,7 @@ function setWebhook() {
 
 /** Diagnostics from the editor: one real question through Claude, logs the answer (or the error). */
 function testClaude() {
-  var out = claude_(system_(), [{ role: 'user', content: 'We run a sports prediction market on Base. Sometimes results get disputed. Could Kleros help?' }], 700);
+  var out = claude_(system_(), [{ role: 'user', content: 'We run a sports prediction market on Base. Sometimes results get disputed. Could Kleros help?' }], 700, ANSWER_SCHEMA);
   Logger.log(out ? JSON.stringify(out).slice(0, 1500) : 'No answer: see the error above (key, model, credits).');
 }
 
@@ -707,12 +707,22 @@ function system_() {
   ].join('\n\n');
 }
 
+/* The exact shape of each AI answer, enforced by the API (output_config.format). Asking for JSON in the prompt alone is
+   not enough: most replies came back as plain text, which lost the lead details and the team button. */
+function schema_(props) { return { type: 'object', properties: props, required: Object.keys(props), additionalProperties: false }; }
+var STR = { type: 'string' }, STRS = { type: 'array', items: { type: 'string' } };
+var ANSWER_SCHEMA = schema_({ reply: STR, topic: STR, packs: STRS, suggest: STRS, offer_team: { type: 'boolean' },
+  intent: { type: 'string', enum: ['question', 'wants_team', 'other'] },
+  lead: schema_({ project: STR, need: STR, link: STR, role: STR, stage: STR }) });
+var JUDGE_SCHEMA = schema_({ tier: { type: 'string', enum: ['hot', 'warm', 'cold'] }, topic: STR, summary: STR, why: STR });
+var EXTRACT_SCHEMA = schema_({ project: STR, need: STR, link: STR, topic: STR });
+
 function askClaude_(from, me, text) {
   var known = ['Project', 'Need', 'Link', 'Role', 'Stage', 'Topics'].filter(function (k) { return me[k]; })
     .map(function (k) { return k + ': ' + me[k]; }).join('; ');
   var history = JSON.parse(CacheService.getScriptCache().get('h' + from.id) || '[]');
   var content = (known ? '[What we already know about this visitor: ' + known + ']\n' : '') + text.slice(0, 2000);
-  var out = claude_(system_(), history.concat([{ role: 'user', content: content }]), 700, true);
+  var out = claude_(system_(), history.concat([{ role: 'user', content: content }]), 700, ANSWER_SCHEMA, true);
   if (!out || !out.reply) return null;
   out.reply = String(out.reply).replace(/\*\*?/g, '').replace(/^#+\s*/gm, '');
   if (out.topic && !route_(out.topic, true)) out.topic = '';
@@ -727,12 +737,13 @@ function judge_(from, me, st) {
     .map(function (m) { return String(m.content).slice(0, 300); }).slice(-6);
   var sys = 'You sort inbound requests for Kleros (decentralized court and oracle). Kleros wants integrations: prediction markets/oracles, AI agents and the agentic economy, ' +
     'curation/registries, developer integrations, enterprise/legal, DAO governance. Rate this request:\n' +
-    'hot = a concrete product or organisation that could integrate or partner (clear project + a real need Kleros meets), building now or in the next few months, or any serious organisation/partnership. Big claims with no name or link are warm. When unsure between hot and warm for a real, named project, choose hot.\n' +
-    'warm = real but vague, early, or a weaker fit (e.g. a student project, an idea with no product, a researcher, a juror question with substance).\n' +
+    'hot = someone Kleros should talk to now: a specific product, protocol, DAO, company or event with a real need Kleros can meet, happening now or in the next few months. ' +
+    'It does not need a name or a link if the description is specific (what it is, plus a detail such as chain, size, launch date, place or the problem they have). For events: a specific event with a clear ask is hot.\n' +
+    'warm = real but vague, early, or a weaker fit: a big claim with no specifics ("we are a huge exchange, need an oracle"), no timing, or just exploring (e.g. a student project, an idea with no product, a researcher, a juror question with substance).\n' +
     'cold = no project, just curious, spam, jokes, abuse, token/price talk, job seekers, or someone selling services to Kleros.\n' +
     'topic: prediction-markets, ai-agents, curation, developers, enterprise, governance, partnerships, jurors, poh, events.\n' +
     'Return only JSON: {"tier": "hot"|"warm"|"cold", "topic": string, "summary": "one line in English for the team, max 14 words: who and what", "why": "one short reason"}';
-  var out = claude_(sys, [{ role: 'user', content: JSON.stringify({ request: facts, recent_messages: history }) }], 250);
+  var out = claude_(sys, [{ role: 'user', content: JSON.stringify({ request: facts, recent_messages: history }) }], 250, JUDGE_SCHEMA);
   if (out && /^(hot|warm|cold)$/.test(out.tier)) {
     if (out.topic && !route_(out.topic, true)) out.topic = '';
     return out;
@@ -749,10 +760,10 @@ function extract_(text) {
   return claude_('Extract from what a visitor wrote about their project. Use only their words, never guess. Return only JSON: ' +
     '{"project": "what they build, one line", "need": "what they want from Kleros, one line or \\"\\"", "link": "URL or \\"\\"", ' +
     '"topic": "prediction-markets|ai-agents|curation|developers|enterprise|governance|partnerships|jurors|poh|events|\\"\\""}',
-    [{ role: 'user', content: text.slice(0, 1500) }], 200);
+    [{ role: 'user', content: text.slice(0, 1500) }], 200, EXTRACT_SCHEMA);
 }
 
-function claude_(system, messages, maxTokens, plainOk) {
+function claude_(system, messages, maxTokens, schema, plainOk) {
   var key = prop_('ANTHROPIC_API_KEY');
   if (!key) return null;
   try {
@@ -761,6 +772,7 @@ function claude_(system, messages, maxTokens, plainOk) {
       headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
       // No extended thinking: it would use up max_tokens before the answer and add seconds of delay.
       payload: JSON.stringify({ model: prop_('MODEL') || DEFAULT_MODEL, max_tokens: (maxTokens || 600) + 400, thinking: { type: 'disabled' },
+        output_config: { format: { type: 'json_schema', schema: schema } },
         system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages: messages })
     });
     if (res.getResponseCode() !== 200) { console.error('Claude ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300)); return null; }
