@@ -701,6 +701,7 @@ function takeButtons_(id) { return [[{ text: '✋ I’ll take it', callback_data
 function onPassOn_(q) {
   var id = q.data.slice(2), req = isTeam_(q.from) && findRequest_(id), chat = q.message ? String(q.message.chat.id) : '';
   if (!req || plain_(req['Handler chat']) !== chat) return api_('answerCallbackQuery', { callback_query_id: q.id, text: 'You’re not holding this one any more.', show_alert: true });
+  if (isTeam_({ id: plain_(req['Telegram ID']) })) return api_('answerCallbackQuery', { callback_query_id: q.id, text: 'This is a test, so I won’t send it to anyone. A real one would go to the next person on the topic.', show_alert: true });
   var r = route_(req.Topic), ids = teamIds_(), next = [r.ownerTg, r.backupTg].filter(function (u) { return u && ids[lc_(u)] && ids[lc_(u)] !== String(q.from.id); })[0];
   var d = next && sendTo_(ids[lc_(next)], '↪️ ' + esc_(q.from.first_name || 'A teammate') + ' passed this on to you:\n\n' + brief_(req), takeButtons_(id));
   if (!d) return api_('answerCallbackQuery', { callback_query_id: q.id, text: 'Nobody else for this topic is on the bot yet (' + r.owner + (r.backup ? ', ' + r.backup : '') + ').', show_alert: true });

@@ -403,4 +403,7 @@ w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: chatAI })
 lead(w, W);
 check('team tester gets a plain test result', /Test done: rated hot/.test(to(w, 7).slice(-1)[0].text), to(w, 7).slice(-1));
 
+w.ctx.doPost({ parameter: { s: 'sec' }, postData: { contents: JSON.stringify({ update_id: upd13++, callback_query: { id: 'q', from: W, data: 'u:' + w.requests()[1][rc('ID')], message: { message_id: 101, chat: { id: 7, type: 'private' } } } }) } });
+check('a test lead can never be passed on to a teammate', !to(w, 9).length && !to(w, 8).length, [to(w, 8), to(w, 9)]);
+
 if (fails) { console.log(fails + ' bot test(s) failed.'); process.exit(1); }
