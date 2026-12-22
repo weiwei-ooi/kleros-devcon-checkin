@@ -342,4 +342,65 @@ check('events: no stage question, straight to the card', /pass to the Kleros tea
 w.say('yes');
 check('typing yes sends it, to Wei Wei', to(w, 7).some(x => /New lead for you/.test(x.text)), to(w, 7));
 
+// 14. Second test round
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: chatAI });
+lead(w);
+const c14 = to(w, 8).filter(x => /New lead for you/.test(x.text))[0].text.replace(/<[^>]+>/g, ''), ana = { id: 42, username: 'vis', first_name: 'Ana', is_bot: false };
+w.tap('team');                                         // leaves a half-open form
+reply(w, J, 'Free on Tuesday?', c14);
+w.say('Tuesday at 3pm works for me');
+check('answer to the team is not swallowed by a half-open form', to(w, 8).some(x => /Tuesday at 3pm/.test(x.text)), to(w, 8).slice(-1));
+const t14 = to(w, 42).filter(x => /from Kleros/.test(x.text))[0].text;
+reply(w, ana, '/stop', t14);
+check('/stop as a reply really opts out', w.people().find(r => String(r[0]) === '42')[col('Opted out')] === 'Yes', w.people());
+reply(w, J, 'still there?', c14);
+check('team is told when someone opted out', /asked the bot not to message/.test(w.last().text), w.last().text);
+reply(w, ana, 'sorry, I am back', t14); reply(w, J, 'great', c14);
+check('answering the team again reopens the conversation', to(w, 42).slice(-1)[0].text.indexOf('great') > 0, to(w, 42).slice(-1));
+
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: chatAI });
+w.say('we run a sports prediction market on Base, can kleros help with disputes?'); w.tap('team');
+w.say('we are live on testnet');
+check('stage typed in words is understood', /Stage: Building it now/.test(w.last().text), w.last().text);
+w.say('looks good, send it');
+check('"looks good, send it" sends', to(w, 8).length === 1, to(w, 8));
+w.tap('team'); w.say('no');
+check('"no" to adding more keeps the request', /stays as it is/.test(w.last().text), w.last().text);
+
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: chatAI });
+w.say('we run a sports prediction market on Base, can kleros help with disputes?'); w.tap('team'); w.tap('g:now');
+const realFetch = w.ctx.sendNow_; w.ctx.sendNow_ = () => { throw new Error('boom'); };
+w.tap('send'); w.ctx.sendNow_ = realFetch;
+check('crash while sending: visitor can retry', /tap Send again/.test(w.last().text), w.last().text);
+w.tap('send');
+check('...and the retry arrives', to(w, 8).length === 1, to(w, 8));
+
+// 15. Handover, leavers, long summaries
+w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: chatAI });
+lead(w);                                               // nobody for this topic joined: Wei Wei catches it
+const id15 = w.requests()[1][rc('ID')];
+w.teamTapDM = (data, from) => w.ctx.doPost({ parameter: { s: 'sec' }, postData: { contents: JSON.stringify({ update_id: upd13++, callback_query: { id: 'q', from, data, message: { message_id: 101, chat: { id: from.id, type: 'private' } } } }) } });
+w.teamTapDM('c:' + id15, W); w.teamTapDM('u:' + id15, W);
+check('pass on: told nobody else has joined yet, lead kept', w.requests()[1][rc('Taken by')] === '@weiwei_ooi', w.requests()[1]);
+w.props.TEAM_IDS = TEAM; w.teamTapDM('u:' + id15, W);
+check('pass on: once Juan joined, he gets it and can take it', to(w, 8).some(x => /passed this on to you/.test(x.text) && btns(x).some(b => /c:R/.test(b))) && w.requests()[1][rc('Taken by')] === '', to(w, 8));
+w.teamTapDM('c:' + id15, J);
+check('...and he takes it', w.requests()[1][rc('Taken by')] === '@JuanRah', w.requests()[1]);
+w.teamTapDM('u:' + id15, F);
+check('someone not holding it cannot pass it on', w.requests()[1][rc('Taken by')] === '@JuanRah', w.requests()[1]);
+reply(w, J, 'hi Ana', to(w, 8)[0].text.replace(/<[^>]+>/g, ''));
+w.sheets.Routing.rows.forEach(r => { if (r[3] === 'JuanRah') r[3] = 'fortuvp'; }); delete w.cache.routing;
+const nJ = to(w, 8).length; w.say('one more thing about pricing');
+check('someone who left the team gets nothing more; the new owner does', to(w, 8).length === nJ && to(w, 9).some(x => /about pricing/.test(x.text)), to(w, 9));
+
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: judgeAs(() => 'warm') });
+for (let i = 1; i <= 40; i++) lead(w, vis(i));
+w.ctx.digest();
+const parts = to(w, 8), p2 = parts[1].text.replace(/<[^>]+>/g, '');
+reply(w, J, 'hello', p2);
+check('second part of a long summary: asks who, sends nothing', parts.length > 1 && /Who is this for/.test(w.last().text) && !w.msgs().some(x => /from Kleros:\n\nhello/.test(x.text)), w.last().text);
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: chatAI });
+lead(w, W);
+check('team tester gets a plain test result', /Test done: rated hot/.test(to(w, 7).slice(-1)[0].text), to(w, 7).slice(-1));
+
 if (fails) { console.log(fails + ' bot test(s) failed.'); process.exit(1); }

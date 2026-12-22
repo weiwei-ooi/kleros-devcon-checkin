@@ -269,6 +269,7 @@ function handle_(u) {
   if (u.callback_query) {
     var q = u.callback_query, data = q.data || '';
     if (/^[cx]:/.test(data)) return onTeamButton_(q);
+    if (/^u:/.test(data)) return onPassOn_(q);
     if (data === 'done') return api_('answerCallbackQuery', { callback_query_id: q.id });
     if (/^(ap|rj):/.test(data)) return onApproval_(q);
     api_('answerCallbackQuery', { callback_query_id: q.id });
@@ -286,10 +287,10 @@ function handle_(u) {
   }
   if (text && !m.text) say_(m.from.id, 'I can only read and pass on text, so I’ll use your caption but not the file.');
   if (m.reply_to_message && text && isTeam_(m.from) && /\bRef R[0-9A-Z]{5,}\b/.test(m.reply_to_message.text || '')) return relayToVisitor_(m, text);
-  if (m.reply_to_message && text && /^💬 .{1,80} from Kleros:/.test(m.reply_to_message.text || '')) {
-    var lr = lastRequest_(m.from.id);
+  if (m.reply_to_message && text && text[0] !== '/' && /^💬 .{1,80} from Kleros:/.test(m.reply_to_message.text || '')) {
+    var lr = readRequests_().filter(function (q) { return String(q['Telegram ID']) === String(m.from.id) && q['Handler chat']; }).pop();
     var known = CacheService.getScriptCache().get('m' + m.from.id + ':' + m.reply_to_message.message_id);
-    if (known || (lr && lr['Handler chat'])) return relayToTeam_(m.from, known || lr.ID, text);
+    if (known || lr) { update_(m.from.id, { 'Opted out': '' }); return relayToTeam_(m.from, known || lr.ID, text); }   // answering us = happy to hear back
   }
   if (!text) return say_(m.from.id, 'I can only read text messages, so this wasn’t passed on. Ask me anything about Kleros, or tap /questions.');
   onText_(m.from, text.slice(0, 3000));
@@ -308,10 +309,18 @@ function onText_(from, text) {
   if (/^\/reset\b/.test(text)) return reset_(from);
   if (/^\/joinkleros\b/.test(text)) return join_(from);
   if (/^\//.test(text)) return say_(from.id, 'I don’t know that command. Try /questions, /team, or just type your question.');
-  var st = state_(from.id), relay = ['project', 'link', 'note'].indexOf(st.step) < 0 && relayOf_(from);
+  var st = state_(from.id), relay = !st.step && relayOf_(from);
   if (relay) return relayToTeam_(from, relay, text);
-  if (st.step === 'review' && /^(yes|yep|yeah|ok|okay|send|send it|looks good|correct|s[ií]|oui)[.! ]*$/i.test(text)) return send_(from, st);
-  if (st.step && /^(no|nope|cancel|stop|never ?mind)[.! ]*$/i.test(text)) { setState_(from.id, {}); return say_(from.id, 'No problem, nothing was sent. Ask me anything else.'); }
+  if (st.step === 'sending') return say_(from.id, 'One second, I’m sending your request…');
+  var no = /^(no|nope|no thanks|nothing|cancel|no,? cancel|never ?mind|not now)[.! ]*$/i.test(text);
+  if (no && st.step === 'note') { setState_(from.id, {}); return say_(from.id, 'All good, your request stays as it is. Ask me anything else.'); }
+  if (no && st.step === 'link') return nextStep_(from, st);
+  if (no && st.step) { setState_(from.id, {}); return say_(from.id, 'No problem, nothing was sent. Ask me anything else.'); }
+  if (st.step === 'review' && /^(yes|yep|yeah|ok|okay|s[ií]|oui|(yes,? )?(please )?send( it)?|(looks |all )?(good|right|correct)(,? send( it)?)?)[.! ]*$/i.test(text)) return send_(from, st);
+  if (st.step === 'stage') {
+    var g = /\b(explor|learn|curious|research|just looking)/i.test(text) ? 'exploring' : /\b(now|live|already|launched|building|in production|testnet)\b/i.test(text) ? 'now' : /\b(soon|months?|weeks?|quarter|q[1-4]|year|launch(ing)?|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(text) ? 'soon' : '';
+    if (g && !looksLikeQuestion_(text)) { st.stage = (st.topic === 'enterprise' ? ENT_STAGES : STAGES)[g]; if (text.length > 25) st.need = ((st.need ? st.need + ' ' : '') + text).slice(0, 300); return nextStep_(from, st); }
+  }
   if (st.step && st.step !== 'project' && st.step !== 'link' && looksLikeQuestion_(text)) {
     // A real question in the middle of the request: answer it, keep the request open.
     answer_(from, text);
@@ -462,7 +471,7 @@ function askTeam_(from) {
   var last = recent ? lastRequest_(from.id) : null, again = false;
   if (last) {
     var changed = ['Project', 'Need', 'Link'].some(function (k) { return String(me[k] || '').trim() && plain_(me[k]) !== plain_(last[k]); });
-    if (!isTeam_(from) && readRequests_().filter(function (q) { return String(q['Telegram ID']) === String(from.id) && Date.now() - new Date(q.Time).getTime() < 7 * 86400e3; }).length >= 3) {
+    if (!isTeam_(from) && readRequests_().filter(function (q) { return q.Tier !== 'cold' && String(q['Telegram ID']) === String(from.id) && Date.now() - new Date(q.Time).getTime() < 7 * 86400e3; }).length >= 3) {
       return say_(from.id, 'You’ve sent a few requests this week, so I’ll leave it there for now. The team can see all of them. Meanwhile, ask me anything.');
     }
     if (req[1] === 'hot' && last.Status !== 'Not a fit') {
@@ -472,7 +481,7 @@ function askTeam_(from) {
       return say_(from.id, 'Your request is with ' + req[2] + '. Anything to add? Type it and I’ll pass it on.', [[{ text: 'Nothing to add', callback_data: 'cancel' }]]);
     }
     if (!changed) {                                   // same project as last time: ask what's new instead of blocking them
-      setState_(from.id, { step: 'project', project: '', need: '', link: me.Link || '', role: me.Role || '', stage: '', topic: topicOf_(me) });
+      setState_(from.id, { step: 'project', before: me.Project || '', project: '', need: '', link: me.Link || '', role: me.Role || '', stage: '', topic: topicOf_(me) });
       return say_(from.id, (last.Status === 'Not a fit' ? 'The team had a look at your last request and it wasn’t a fit at the time.' :
         req[1] === 'warm' ? 'The team already has your last request.' : 'Happy to pass something on.') +
         ' Has something changed, or is this about something new? Tell me in a sentence or two and I’ll send it.', [[{ text: 'Nothing new', callback_data: 'cancel' }]]);
@@ -485,6 +494,7 @@ function askTeam_(from) {
       '\n\nIf you’re building something with Kleros, tell me about it and I’ll connect you with the team.', [[{ text: 'How do I become a juror?', callback_data: 'p:become-juror' }]]);
   }
   var st = { step: '', project: me.Project || '', need: me.Need || '', link: me.Link || '', role: me.Role || '', stage: again ? '' : me.Stage || '', topic: topic };
+  if (topic === 'events' && me.Project && !/event|hackathon|conference|summit|meetup|festival|sponsor|speak|panel|workshop/i.test(st.project + ' ' + st.need)) { st.project = ''; st.need = ''; st.link = ''; st.stage = ''; }
   if (!st.project && !st.need) {
     st.step = 'project'; setState_(from.id, st);
     return say_(from.id, topic === 'events'
@@ -531,20 +541,23 @@ function teamStep_(from, st, text) {
     var nc = CacheService.getScriptCache(); nc.put('notes' + from.id, String(+(nc.get('notes' + from.id) || 0) + 1), 7 * 86400);
     var req = lastRequest_(from.id);
     log_(from, 'Visitor', '[note] ' + text, req ? req.Topic : '');
-    var passed = req && sendTo_(req['Handler chat'] || prop_('TEAM_CHAT_ID'), '📝 ' + mention_(from) + ' added:\n' + esc_(text.slice(0, 800)) + '\n<i>Ref ' + req.ID + '</i>', null, +req['Message ID'] || null);
+    var hc = req && plain_(req['Handler chat']); if (hc && !/^-/.test(hc) && !isTeam_({ id: hc })) hc = '';
+    var passed = req && sendTo_(hc || prop_('TEAM_CHAT_ID') || approvedAdmins_()[0], '📝 ' + mention_(from) + ' added:\n' + esc_(text.slice(0, 800)) + '\n<i>Ref ' + req.ID + '</i>', null, +req['Message ID'] || null);
     return say_(from.id, passed ? 'Passed on. Thanks!' : 'Sorry, I couldn’t pass that on right now. Please try /team again in a bit.');
   }
   if (st.step === 'project') {
     if (text.length < (/[\u3040-\u9fff\uac00-\ud7af]/.test(text) ? 5 : 12) && !looksLikeQuestion_(text)) return say_(from.id, 'A little more, please: what are you building, and what do you need? One or two sentences is perfect.');
     var x = (underLimit_(from.id) && extract_(text)) || {};
-    if (looksLikeQuestion_(text) && !x.project && !x.need) {   // a question, not a description: answer it, keep waiting for the project
+    if (looksLikeQuestion_(text) && !x.project) {   // a question, not a description: answer it, keep waiting for the project
       answer_(from, text);
       return;
     }
     st.project = (x.project || text).slice(0, 400);
     st.need = (x.need || st.need || '').slice(0, 300);
+    if (st.before && !x.project) { st.project = st.before; st.need = ('Update: ' + text).slice(0, 300); }
+    delete st.before;
     if (x.link) st.link = x.link;
-    if (x.topic) st.topic = x.topic;
+    if (x.topic && st.topic !== 'events') st.topic = x.topic;
     learn_(from, person_(from), { project: st.project, need: st.need, link: st.link, topic: st.topic, force: true });
     log_(from, 'Visitor', text, st.topic);
     remember_(from.id, text, '');
@@ -574,6 +587,14 @@ function send_(from, st) {
     CacheService.getScriptCache().put('sent' + from.id, '1', 120);
   } finally { lock.releaseLock(); }
   say_(from.id, 'Got it, one moment…');
+  try { return sendNow_(from, st); } catch (err) {
+    console.error(err && err.stack || err);
+    CacheService.getScriptCache().remove('sent' + from.id);
+    st.step = 'review'; setState_(from.id, st);
+    return say_(from.id, 'Sorry, that didn’t go through. Please tap Send again.', [[{ text: '✅ Send', callback_data: 'send' }]]);
+  }
+}
+function sendNow_(from, st) {
   var me = person_(from);
   var j = underLimit_(from.id) ? judge_(from, me, st) : judgeRules_(st);
   var topic = j.topic || st.topic || 'partnerships', r = route_(topic);
@@ -587,6 +608,7 @@ function send_(from, st) {
     'Language': from.language_code || '', 'Status': 'New', 'Taken by': '', 'Message ID': '', 'Reminded': '' };
   var tier = j.tier, test = isTeam_(from), who = r.owner;
   if (test) row.Status = 'Test';                       // a team member trying the bot: only they get the card
+  append_(REQUESTS, REQUEST_HEADERS, REQUEST_HEADERS.map(function (h) { return row[h]; }));   // saved first, so nothing is lost if sending fails
   if (tier === 'hot') {
     var d = deliver_(test ? [teamKey_(from)] : [r.ownerTg, r.backupTg], function (direct) { return (test ? '🧪 Test: only you got this. A real one would go to ' + esc_(r.owner) + '.\n\n' : '') + leadCard_(row, from, r, !direct, recent); },
       [[{ text: '✋ I’ll take it', callback_data: 'c:' + id }, { text: 'Not a fit', callback_data: 'x:' + id }]]);
@@ -596,13 +618,17 @@ function send_(from, st) {
       if (!test && d.to === lc_(r.backupTg) && d.to !== lc_(r.ownerTg)) who = r.backup;
       else if (!test && !d.direct && !/^-/.test(d.chat)) who = 'the Kleros team';
     }
-    else { row.Status = 'Undelivered: nobody on the team has started the bot yet'; tier = 'warm'; }
+    else if (!test) { row.Status = 'Undelivered: nobody on the team has started the bot yet'; tier = 'warm'; }
+    else tier = 'warm';
   }
-  if (tier === 'cold') row.Status = 'Not sent';
-  append_(REQUESTS, REQUEST_HEADERS, REQUEST_HEADERS.map(function (h) { return row[h]; }));
+  if (tier === 'cold' && !test) row.Status = 'Not sent';
+  var saved = findRequest_(id);
+  if (saved) setRequest_(saved._row, { Status: row.Status, 'Message ID': row['Message ID'], 'Handler chat': row['Handler chat'] });
   update_(from.id, { Request: tier + ' ' + who, 'Opted out': '', 'Last request': new Date(), Stage: st.stage, Link: st.link, Project: st.project, Need: st.need });
   log_(from, 'Bot', '[request ' + j.tier + '] → ' + r.owner, topic);
   setState_(from.id, {});
+  if (test) return say_(from.id, '🧪 Test done: rated ' + j.tier + '. ' + (j.tier === 'hot' ? 'A real visitor’s request would have gone to ' + r.owner + ' right away.' :
+    j.tier === 'warm' ? 'A real one would be in ' + r.owner + '’s daily summary.' : 'A real one would only be logged, and the visitor sent to the docs and community chat.'));
   if (tier === 'hot') {
     return say_(from.id, 'Sent! ' + (who === 'the Kleros team' ? 'The Kleros team has your request' : who + ' looks after ' + r.label + ' at Kleros and has your request') +
       '. They’ll message you here on Telegram if it’s a fit. Meanwhile, ask me anything.');
@@ -649,15 +675,38 @@ function onTeamButton_(q) {
     var data = q.data, id = data.slice(2), who = q.from.username ? '@' + q.from.username : (q.from.first_name || 'someone');
     var req = findRequest_(id);
     if (!req) return api_('answerCallbackQuery', { callback_query_id: q.id, text: 'Request not found.' });
-    if (req['Taken by']) return api_('answerCallbackQuery', { callback_query_id: q.id, text: 'Already taken by ' + req['Taken by'] + '.', show_alert: true });
+    if (holds_(req)) return api_('answerCallbackQuery', { callback_query_id: q.id, text: 'Already taken by ' + req['Taken by'] + '.', show_alert: true });
     var taken = data[0] === 'c';
     setRequest_(req._row, { 'Taken by': who, 'Status': taken ? 'Taken' : 'Not a fit', 'Handler chat': q.message ? String(q.message.chat.id) : req['Handler chat'], 'Message ID': q.message ? q.message.message_id : req['Message ID'] });
   } finally { lock.releaseLock(); }
   api_('answerCallbackQuery', { callback_query_id: q.id, text: taken ? 'It’s yours. Message them on Telegram.' : 'Marked as not a fit.' });
   if (q.message) {
     api_('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id,
-      reply_markup: { inline_keyboard: [[{ text: taken ? '✋ ' + who + ' is on it' : '— not a fit (' + who + ')', callback_data: 'done' }]] } });
+      reply_markup: { inline_keyboard: [[{ text: taken ? '✋ ' + who + ' is on it' : '— not a fit (' + who + ')', callback_data: 'done' }].concat(taken ? [{ text: '↪️ Pass on', callback_data: 'u:' + id }] : [])] } });
   }
+}
+
+/* A lead is held by whoever took it, for as long as they're on the team. */
+function holds_(req) {
+  var chat = plain_(req['Handler chat']);
+  return !!req['Taken by'] && !!chat && (/^-/.test(chat) || isTeam_({ id: chat }));
+}
+function brief_(q) {
+  return '<b>' + esc_(q.Summary || q.Project) + '</b>\nFrom: ' + userLink_(q['Telegram ID'], q.Name, q.Telegram) + (q.Project ? '\nProject: ' + esc_(q.Project) : '') +
+    (q.Need ? '\nLooking for: ' + esc_(q.Need) : '') + (q.Link ? '\nLink: ' + esc_(q.Link) : '') + (q.Stage ? '\nStage: ' + esc_(q.Stage) : '') +
+    '\n\n↩️ Reply to this message to answer them through the bot, or message them directly. Ref ' + q.ID;
+}
+function takeButtons_(id) { return [[{ text: '✋ I’ll take it', callback_data: 'c:' + id }, { text: 'Not a fit', callback_data: 'x:' + id }]]; }
+/* "Pass on": the holder hands the lead to the topic's owner (or backup), whoever of them is on the bot. */
+function onPassOn_(q) {
+  var id = q.data.slice(2), req = isTeam_(q.from) && findRequest_(id), chat = q.message ? String(q.message.chat.id) : '';
+  if (!req || plain_(req['Handler chat']) !== chat) return api_('answerCallbackQuery', { callback_query_id: q.id, text: 'You’re not holding this one any more.', show_alert: true });
+  var r = route_(req.Topic), ids = teamIds_(), next = [r.ownerTg, r.backupTg].filter(function (u) { return u && ids[lc_(u)] && ids[lc_(u)] !== String(q.from.id); })[0];
+  var d = next && sendTo_(ids[lc_(next)], '↪️ ' + esc_(q.from.first_name || 'A teammate') + ' passed this on to you:\n\n' + brief_(req), takeButtons_(id));
+  if (!d) return api_('answerCallbackQuery', { callback_query_id: q.id, text: 'Nobody else for this topic is on the bot yet (' + r.owner + (r.backup ? ', ' + r.backup : '') + ').', show_alert: true });
+  setRequest_(req._row, { 'Taken by': '', Status: 'New', 'Handler chat': ids[lc_(next)], 'Message ID': d.result.message_id, Time: new Date(), Reminded: '' });
+  api_('answerCallbackQuery', { callback_query_id: q.id, text: 'Passed on.' });
+  api_('editMessageReplyMarkup', { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: '↪️ passed on to @' + next, callback_data: 'done' }]] } });
 }
 
 /* ------------------------------------------------------------- relay */
@@ -667,19 +716,18 @@ function onTeamButton_(q) {
 function relayToVisitor_(m, text) {
   var src = String(m.reply_to_message.text || m.reply_to_message.caption || ''), refs = src.match(/\bRef R[0-9A-Z]{5,}\b/g) || [], ref;
   if (!refs.length) return;
-  if (/^☀️/.test(src) && refs.length > 1) {              // the daily summary lists several people: they must say which
+  if (/^(☀️|• )/.test(src)) {              // the daily summary lists several people: they must say which
     var typed = /\b(R[0-9A-Z]{5,})\b/i.exec(text);
-    ref = typed && refs.indexOf('Ref ' + typed[1].toUpperCase()) >= 0 ? typed[1].toUpperCase() : '';
+    ref = typed && refs.indexOf('Ref ' + typed[1].toUpperCase()) >= 0 ? typed[1].toUpperCase() : refs.length === 1 && !/^• /.test(src) ? refs[0].slice(4) : '';
     if (!ref) return sendTo_(m.chat.id, 'Who is this for? That summary lists several people. Reply to it again and start with their Ref, for example:\n' + esc_(refs[0].slice(4)) + ' Hi! …', null, m.message_id);
-    text = text.replace(new RegExp('(ref\\s*)?' + ref + '\\s*[:,-]?\\s*', 'i'), '').trim();
+    text = text.replace(new RegExp('((regarding|re|ref)\\s*)*' + ref + '\\s*[:,-]?\\s*', 'i'), '').trim();
     if (!text) return sendTo_(m.chat.id, 'Add your message after the Ref and I’ll pass it on.', null, m.message_id);
   } else ref = refs[refs.length - 1].slice(4);          // the last Ref is ours; earlier ones could be quoted visitor text
   var req = findRequest_(ref);
   if (!req) return sendTo_(m.chat.id, 'I can’t find that request any more, so this wasn’t sent.', null, m.message_id);
   var person = findRow_(PEOPLE, PEOPLE_HEADERS, req['Telegram ID']);
   if (person && person['Opted out']) return sendTo_(m.chat.id, '⚠️ Not sent: they asked the bot not to message them (/stop).', null, m.message_id);
-  var mine = '@' + (m.from.username || '');
-  if (req['Taken by'] && plain_(req['Taken by']) !== mine && m.chat.type === 'private') {
+  if (holds_(req) && plain_(req['Handler chat']) !== String(m.chat.id) && m.chat.type === 'private') {
     return sendTo_(m.chat.id, 'Not sent: ' + esc_(plain_(req['Taken by'])) + ' already has this one. Have a word with them first.', null, m.message_id);
   }
   var name = String(m.from.first_name || 'The team').trim();
@@ -688,14 +736,15 @@ function relayToVisitor_(m, text) {
     reply_markup: { inline_keyboard: [[{ text: 'Ask the assistant instead', callback_data: 'endrelay' }]] } });
   if (ok && ok.result) CacheService.getScriptCache().put('m' + req['Telegram ID'] + ':' + ok.result.message_id, req.ID, 21600);
   if (!ok) return sendTo_(m.chat.id, '⚠️ Couldn’t deliver this: they may have blocked the bot. Ref ' + req.ID, null, m.message_id);
+  setState_(req['Telegram ID'], {});
   api_('setMessageReaction', { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] });
   var visitor = findRow_(PEOPLE, PEOPLE_HEADERS, req['Telegram ID']);
   if (visitor) update_(req['Telegram ID'], { Relay: req.ID + ' ' + new Date().toISOString() });
   if (String(req['Handler chat']).replace(/^'/, '') !== String(m.chat.id)) setRequest_(req._row, { 'Handler chat': String(m.chat.id), 'Message ID': m.reply_to_message.message_id });
-  if (!req['Taken by']) {
+  if (!holds_(req) || !req['Taken by']) {
     setRequest_(req._row, { 'Taken by': m.from.username ? '@' + m.from.username : name, Status: 'In conversation' });
     if (req['Message ID'] && String(req['Handler chat']) === String(m.chat.id)) api_('editMessageReplyMarkup', { chat_id: m.chat.id, message_id: +req['Message ID'],
-      reply_markup: { inline_keyboard: [[{ text: '💬 ' + name + ' is talking to them', callback_data: 'done' }]] } });
+      reply_markup: { inline_keyboard: [[{ text: '💬 ' + name + ' is talking to them', callback_data: 'done' }, { text: '↪️ Pass on', callback_data: 'u:' + req.ID }]] } });
   }
   log_({ id: req['Telegram ID'], username: String(req.Telegram || '').replace(/^@/, '') }, 'Team (' + name + ')', text, req.Topic);
 }
@@ -713,7 +762,8 @@ function relayToTeam_(from, reqId, text) {
   var chat = req && (req['Handler chat'] || prop_('TEAM_CHAT_ID'));
   if (!chat) { update_(from.id, { Relay: '' }); return answer_(from, text); }
   var html = '↩️ ' + mention_(from) + ':\n' + esc_(text.slice(0, 3500)) + '\n\n<i>Reply to this to answer. Ref ' + req.ID + '</i>';
-  var res = sendTo_(chat, html, null, +req['Message ID'] || null);
+  var here = /^-/.test(plain_(chat)) || isTeam_({ id: plain_(chat) }) || plain_(chat) === prop_('TEAM_CHAT_ID');   // someone who left the team gets nothing more
+  var res = here && sendTo_(chat, html, null, +req['Message ID'] || null);
   if (!res && req.Status !== 'Test') {                  // whoever had it can't be reached: pass it to the next person
     var r = route_(req.Topic), d = deliver_([r.ownerTg, r.backupTg], function () { return html; });
     if (d) { setRequest_(req._row, { 'Handler chat': d.chat, 'Message ID': d.messageId, 'Taken by': '' }); res = d; }
@@ -729,9 +779,7 @@ function remind() {
     if (q.Tier !== 'hot' || q.Status !== 'New' || q.Reminded || !q['Message ID']) return;
     if (Date.now() - new Date(q.Time).getTime() < REMIND_AFTER_H * 3600e3) return;
     var r = route_(q.Topic);
-    var html = '⏰ Nobody has picked this up in ' + REMIND_AFTER_H + ' h (it went to ' + esc_(q.Owner) + '). Can you take it?\n\n<b>' + esc_(q.Summary || q.Project) + '</b>\n' +
-      'From: ' + userLink_(q['Telegram ID'], q.Name, q.Telegram) + (q.Link ? '\nLink: ' + esc_(q.Link) : '') + (q.Need ? '\nLooking for: ' + esc_(q.Need) : '') +
-      '\n\n↩️ Reply to this message to answer them through the bot, or message them directly. Ref ' + q.ID;
+    var html = '⏰ Nobody has picked this up in ' + REMIND_AFTER_H + ' h (it was for ' + esc_(q.Owner) + '). Can you take it?\n\n' + brief_(q);
     var d = deliver_([r.backupTg], function () { return html; }, [[{ text: '✋ I’ll take it', callback_data: 'c:' + q.ID }, { text: 'Not a fit', callback_data: 'x:' + q.ID }]]);
     if (d) setRequest_(q._row, { Reminded: new Date() });
   });
@@ -752,7 +800,7 @@ function digest() {
     byOwner[k].forEach(function (q) {
       t.push('• ' + (/^Undelivered/.test(q.Status) ? '🔥 ' : '') + esc_(q.Summary || q.Project) + ' · ' + userLink_(q['Telegram ID'], q.Name, q.Telegram) + (q.Stage ? ' · ' + esc_(q.Stage) : '') + (q._for ? ' · for ' + esc_(q._for) + ' (not on the bot yet)' : '') + ' · Ref ' + q.ID);
     });
-    var ok = chunks_(t).map(function (c) { return deliver_([k === '_' ? '' : k], function () { return c; }); });
+    var ok = chunks_(t).map(function (c) { return deliver_([k === '_' ? '' : k, route_(byOwner[k][0].Topic).backupTg], function () { return c; }); });
     if (ok.every(Boolean)) byOwner[k].forEach(function (q) { setRequest_(q._row, { Reminded: new Date() }); });
   });
   var busy = [], sh = tab_(PEOPLE, PEOPLE_HEADERS), n = sh.getLastRow() - 1;
@@ -808,7 +856,7 @@ function isTeam_(u) { return !!teamKey_(u); }
 /* The list name this Telegram account was approved under ('' if not team, or taken off the Routing tab since). */
 function teamKey_(u) {
   if (!u || !u.id) return '';
-  var ids = teamIds_(), k = Object.keys(ids).filter(function (n) { return ids[n] === String(u.id); });
+  var ids = teamIds_(), k = Object.keys(ids).filter(function (n) { return String(ids[n]) === String(u.id); });
   if (!k.length) return '';
   var names = teamNames_();
   return k.filter(function (n) { return names.indexOf(n) >= 0; })[0] || '';
