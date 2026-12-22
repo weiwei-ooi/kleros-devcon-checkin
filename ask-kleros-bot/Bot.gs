@@ -95,7 +95,8 @@ function setup() {
 }
 
 /** Points Telegram at this web app and sets the bot's menu. Run after the first deployment. */
-function docsPage_() { return prop_('DOCS_PAGE') || 'https://claude.ai/artifact/62rhsNmEY3bA3YfPd5ak8m'; }   // shown in the bot's bio; switch to https://ask.kleros.io once live
+function docsPage_() { return prop_('DOCS_PAGE') || 'https://claude.ai/artifact/62rhsNmEY3bA3YfPd5ak8m'; }   // the page behind the docs button (links in a bot's bio aren't tappable); switch to https://ask.kleros.io once live
+function docsButton_() { return [{ text: '📚 All questions and docs', url: docsPage_() }]; }
 function setWebhook() {
   var url = prop_('WEBAPP_URL') || ScriptApp.getService().getUrl();
   if (!url) throw new Error('Deploy as a web app first (Deploy › New deployment › Web app).');
@@ -103,8 +104,8 @@ function setWebhook() {
   var secret = prop_('WEBHOOK_SECRET'); if (!secret) throw new Error('Run setup first.');
   Logger.log(JSON.stringify(api_('setWebhook', { url: url + '?s=' + secret, allowed_updates: ['message', 'callback_query'], max_connections: 20 })));
   api_('setMyCommands', { commands: COMMANDS });
-  api_('setMyDescription', { description: 'Ask anything about Kleros: AI agents, prediction markets, integrations, registries, jurors. Get answers and the right docs fast, and reach the right person at Kleros when you’re building.\n\nPopular questions and docs: ' + docsPage_() });
-  api_('setMyShortDescription', { short_description: 'Kleros answers, docs and the right person. ' + docsPage_() });
+  api_('setMyDescription', { description: 'Ask anything about Kleros: AI agents, prediction markets, integrations, registries, jurors. Get answers and the right docs fast, and reach the right person at Kleros when you’re building.\n\nTap Start to begin.' });
+  api_('setMyShortDescription', { short_description: 'Ask anything about Kleros: answers, docs, and the right person on the team.' });
   Logger.log('Webhook set. Message your bot on Telegram to test.');
 }
 
@@ -221,7 +222,7 @@ function onStart_(from, payload) {
       (mine.length ? mine.map(function (r) { return r.label + (lc_(r.ownerTg) !== key ? ' (as backup)' : ''); }).join(', ') : 'your topics') +
       ' and looks like a real lead, I’ll message you here with who they are and what they need. You decide whether to reach out:\n\n' +
       '• Tap “I’ll take it”, then message them directly, or reply to my message and I’ll pass it on (they won’t see your Telegram).\n' +
-      '• Less urgent requests come in one short summary a day.\n\nYou can also try me like a visitor: ask me anything, even send a test request. Test requests only come back to you.');
+      '• Less urgent requests come in one short summary a day.\n\nYou can also try me like a visitor: ask me anything, even send a test request. Test requests only come back to you.', [docsButton_()]);
     return;
   }
   var me = person_(from);
@@ -236,7 +237,7 @@ function onStart_(from, payload) {
   say_(from.id, 'Hi' + (first ? ' ' + first : '') + '! I’m Ask Kleros. Ask me anything about Kleros in your own words. ' +
     'If you’re building something, tell me about it and I’ll show you how Kleros fits, and get you to the right person on the team.\n\nOr start with what people ask most:',
     WELCOME_PACKS.map(function (id) { return [{ text: pack_(id).title, callback_data: 'p:' + id }]; })
-      .concat([[{ text: 'More questions', callback_data: 'menu' }]]));
+      .concat([[{ text: 'More questions', callback_data: 'menu' }], docsButton_()]));
 }
 
 function onButton_(from, data) {
@@ -270,7 +271,7 @@ function onButton_(from, data) {
 
 function menu_(chat) {
   say_(chat, 'The questions people ask most. Tap one, or just type your own:',
-    packs_().map(function (p) { return [{ text: p.title, callback_data: 'p:' + p.id }]; }));
+    packs_().map(function (p) { return [{ text: p.title, callback_data: 'p:' + p.id }]; }).concat([docsButton_()]));
 }
 
 function sendPack_(from, id) {

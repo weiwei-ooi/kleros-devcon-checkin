@@ -89,7 +89,7 @@ check('setup: Routing seeded, timers made', w.sheets.Routing.rows.length === 11 
 { const before = w.sent.length; const r = w.ctx.doPost({ parameter: { s: 'nope' }, postData: { contents: '{"update_id":9}' } }); check('wrong secret ignored, no output', r === undefined && w.sent.length === before, 0); }
 w.say('/start');
 let m = w.msgs()[0];
-check('welcome invites to tell what they build; 4 questions + more', /Ask Kleros/.test(m.text) && /building something/.test(m.text) && btns(m).length === 5, btns(m));
+check('welcome invites to tell what they build; 4 questions + more + docs page', /Ask Kleros/.test(m.text) && /building something/.test(m.text) && btns(m).length === 6 && /docs\|https:/.test(btns(m)[5]), btns(m));
 w.tap('p:market-resolution');
 m = w.last();
 check('pack: links + next questions, no team button yet', /Who decides when a market/.test(m.text) && btns(m).some(b => /p:arbitrable-app/.test(b)) && !hasTeam(m), btns(m));
