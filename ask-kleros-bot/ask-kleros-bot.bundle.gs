@@ -224,6 +224,7 @@ function setup() {
 }
 
 /** Points Telegram at this web app and sets the bot's menu. Run after the first deployment. */
+function docsPage_() { return prop_('DOCS_PAGE') || 'https://claude.ai/artifact/62rhsNmEY3bA3YfPd5ak8m'; }   // shown in the bot's bio; switch to https://ask.kleros.io once live
 function setWebhook() {
   var url = prop_('WEBAPP_URL') || ScriptApp.getService().getUrl();
   if (!url) throw new Error('Deploy as a web app first (Deploy › New deployment › Web app).');
@@ -231,8 +232,8 @@ function setWebhook() {
   var secret = prop_('WEBHOOK_SECRET'); if (!secret) throw new Error('Run setup first.');
   Logger.log(JSON.stringify(api_('setWebhook', { url: url + '?s=' + secret, allowed_updates: ['message', 'callback_query'], max_connections: 20 })));
   api_('setMyCommands', { commands: COMMANDS });
-  api_('setMyDescription', { description: 'Ask anything about Kleros: AI agents, prediction markets, integrations, registries, jurors. Get answers and the right docs fast, and reach the right person at Kleros when you’re building.' });
-  api_('setMyShortDescription', { short_description: 'Kleros answers, docs, and the right person on the team.' });
+  api_('setMyDescription', { description: 'Ask anything about Kleros: AI agents, prediction markets, integrations, registries, jurors. Get answers and the right docs fast, and reach the right person at Kleros when you’re building.\n\nPopular questions and docs: ' + docsPage_() });
+  api_('setMyShortDescription', { short_description: 'Kleros answers, docs and the right person. ' + docsPage_() });
   Logger.log('Webhook set. Message your bot on Telegram to test.');
 }
 
