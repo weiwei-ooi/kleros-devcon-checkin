@@ -124,10 +124,10 @@ const chatAI = (kind, body) => {
 w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: chatAI });
 w.say('we run a sports prediction market on Base, can kleros help with disputes?');
 m = w.last();
-check('AI reply: markdown stripped, links, suggestions, team button', !/\*/.test(m.text) && btns(m).some(b => /s:0$/.test(b)) && hasTeam(m) && btns(m).some(b => /https/.test(b)), m);
+check('AI reply: markdown stripped, links, suggestions, team button', !/\*/.test(m.text) && btns(m).some(b => /s:\w+:0$/.test(b)) && hasTeam(m) && btns(m).some(b => /https/.test(b)), m);
 check('system prompt: knowledge, rules, cached', /betting words/.test(w.claudeCalls[0].system[0].text) && w.claudeCalls[0].system[0].cache_control && w.claudeCalls[0].model === 'claude-haiku-5-5', 0);
 check('lead learnt from the conversation', w.people()[1][col('Project')] === 'Sports prediction market on Base' && w.people()[1][col('Role')] === 'Founder', w.people()[1]);
-w.tap('s:1');
+w.tap(btns(m).find(b => /s:\w+:1$/.test(b)).split('|')[1]);
 check('suggestion tap: asked with history and what we know', w.claudeCalls[1].messages.length === 3 && /Which chains\?/.test(w.claudeCalls[1].messages[2].content) && /already know.*Project/.test(w.claudeCalls[1].messages[2].content), w.claudeCalls[1].messages);
 
 // 5. Talk to the team, hot: one tap for the stage, review, send → team gets a tagged card with claim
@@ -267,5 +267,79 @@ check('visitor answer goes back to Juan’s chat', w.msgs().some(x => String(x.c
 w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: '{}' }, claude: chatAI });
 w.say('we run a sports prediction market on Base, can kleros help with disputes?'); w.tap('team'); w.tap('g:now'); w.tap('send');
 check('nobody started the bot: request kept as undelivered, visitor not promised a name', /reviews new requests/.test(w.last().text) && /Undelivered/.test(w.requests()[1][rc('Status')]), w.last().text);
+
+// 13. Fixes from the visitor-side and team-side test rounds
+const TEAM = JSON.stringify({ weiwei_ooi: '7', juanrah: '8', fortuvp: '9' });
+const J = { id: 8, username: 'JuanRah', first_name: 'Juan', is_bot: false }, F = { id: 9, username: 'fortuvp', first_name: 'Fortu', is_bot: false }, W = { id: 7, username: 'weiwei_ooi', first_name: 'Wei Wei', is_bot: false };
+let upd13 = 90000;
+const reply = (w, from, text, orig, mid) => w.ctx.doPost({ parameter: { s: 'sec' }, postData: { contents: JSON.stringify({ update_id: upd13++, message: { message_id: upd13, from, chat: { id: from.id, type: 'private' }, text, reply_to_message: { message_id: mid || 1, text: orig } } }) } });
+const to = (w, id) => w.msgs().filter(x => String(x.chat_id) === String(id));
+const lead = (w, from) => { w.say('we run a sports prediction market on Base, can kleros help with disputes?', from); w.tap('team', from); w.tap('g:now', from); w.tap('send', from); };
+const judgeAs = t => (k, b) => k === 'judge' ? { tier: t(), topic: 'prediction-markets', summary: 'S', why: 'W' } : chatAI(k, b);
+const vis = n => ({ id: 1000 + n, username: 'v' + n, first_name: 'V' + n, is_bot: false });
+
+let tierNow = 'cold';
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: judgeAs(() => tierNow) });
+lead(w); tierNow = 'hot'; w.tap('team');
+check('cold visitor can come back: asked what is new, not blocked', /something new/.test(w.last().text), w.last().text);
+w.say('We just launched a sports market on Base with 300 markets a week'); w.tap('g:now'); w.tap('send');
+check('...and the new request reaches Juan', to(w, 8).some(x => /New lead for you/.test(x.text)), to(w, 8));
+
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: judgeAs(() => 'warm') });
+lead(w, vis(1)); lead(w, vis(2));
+w.ctx.digest(); w.ctx.digest();
+const dg = to(w, 8).filter(x => /^☀️/.test(x.text));
+check('summary: each request listed once, to the owner', dg.length === 1 && (dg[0].text.match(/Ref R/g) || []).length === 2, dg);
+const plainDg = dg[0].text.replace(/<[^>]+>/g, ''), r2 = w.requests()[2][rc('ID')];
+reply(w, J, 'hello there', plainDg);
+check('reply to a summary without a Ref: asks who, sends nothing', /Who is this for/.test(w.last().text) && !to(w, 1001).concat(to(w, 1002)).some(x => /from Kleros/.test(x.text)), w.last().text);
+{
+  reply(w, J, r2 + ' hi, want a call?', plainDg);
+  check('reply with a Ref reaches that person only', to(w, 1002).some(x => /hi, want a call/.test(x.text) && !/R[0-9A-Z]{6}/.test(x.text)) && !to(w, 1001).some(x => /want a call/.test(x.text)), to(w, 1002).slice(-1));
+}
+
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: chatAI });
+lead(w);
+const jc = to(w, 8).filter(x => /New lead for you/.test(x.text))[0].text;
+reply(w, F, 'hey, Fortu here', jc.replace(/<[^>]+>/g, ''));
+reply(w, J, 'hey, Juan here', jc.replace(/<[^>]+>/g, ''));
+check('someone else already has it: second person is stopped', w.last().text.indexOf('Not sent') === 0 && !to(w, 42).some(x => /Juan here/.test(x.text)), w.last().text);
+w.say('Hi Ana, great to meet you', F);
+check('team member typing without Reply is told nothing was sent', /wasn’t sent to anyone/.test(w.last().text), w.last().text);
+const vmsg = to(w, 42).filter(x => /from Kleros/.test(x.text))[0].text;
+w.tap('endrelay'); reply(w, { id: 42, username: 'vis', first_name: 'Ana', is_bot: false }, 'yes, call me tomorrow', vmsg);
+check('visitor replying to the team message still reaches the team', to(w, 9).some(x => /call me tomorrow/.test(x.text)), to(w, 9).slice(-1));
+
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: chatAI });
+lead(w, W);
+check('team member testing: card comes only to them, marked as a test', to(w, 7).some(x => /🧪 Test/.test(x.text)) && !to(w, 8).length && w.requests()[1][rc('Status')] === 'Test', to(w, 8));
+w.requests()[1][rc('Time')] = new Date(Date.now() - 30 * 3600e3); const n13 = w.msgs().length; w.ctx.remind(); w.ctx.digest();
+check('tests never trigger reminders or summaries', w.msgs().length === n13, w.msgs().slice(n13));
+
+w = world({ props: { ANTHROPIC_API_KEY: 'k' }, claude: chatAI });
+lead(w);
+check('owner not on the bot: visitor is not told Juan has it', /The Kleros team has your request/.test(to(w, 42).slice(-1)[0].text) && to(w, 7).some(x => /New lead/.test(x.text)), to(w, 42).slice(-1));
+
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: chatAI });
+lead(w); w.sheets.Routing.rows.forEach(r => { if (r[3] === 'JuanRah') r[3] = 'someoneelse'; }); delete w.cache.routing;
+w.teamTap('c:' + w.requests()[1][rc('ID')], J);
+check('taken off the Routing tab = no longer team', w.requests()[1][rc('Taken by')] === '', w.requests()[1]);
+w.sheets.Routing.rows[1][3] = ' https://t.me/JuanRah '; delete w.cache.routing;
+w.teamTap('c:' + w.requests()[1][rc('ID')], Object.assign({}, J, { username: 'juan_new' }));
+check('new username, same account: still team; messy Routing cell ok', /juan_new/.test(w.requests()[1][rc('Taken by')]), w.requests()[1]);
+
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: chatAI });
+w.tap('team'); w.say('how much does it cost to use Kleros?');
+check('a question at the project step is answered (or kept) and never lost', w.msgs().length >= 2 && w.ctx.__errors.length === 0, w.last());
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: (k) => k === 'chat' ? { reply: 'Hi', packs: 'x', suggest: 'y', lead: { project: {} } } : null });
+w.say('hello'); check('odd AI output types: still answers', w.last().text === 'Hi' && w.ctx.__errors.length === 0, [w.last(), w.ctx.__errors]);
+check('AI calls enforce the reply format', w.claudeCalls[0].output_config.format.type === 'json_schema' && w.claudeCalls[0].output_config.format.schema.required.length === 7, w.claudeCalls[0].output_config);
+w = world({ props: { ANTHROPIC_API_KEY: 'k', TEAM_IDS: TEAM }, claude: (k) => k === 'extract' ? { project: 'ETH Lisbon hackathon', need: 'sponsor', link: '', topic: 'events' } : k === 'judge' ? { tier: 'hot', topic: 'events', summary: 'Hackathon wants a sponsor', why: 'Specific' } : { reply: 'Sure.', topic: 'events', intent: 'wants_team', lead: {} } });
+w.say('can someone from the team sponsor our event?');
+check('events: asked about the event, not what they are building', /what’s the event/.test(w.last().text), w.last().text);
+w.say('ETH Lisbon hackathon in May, looking for a sponsor');
+check('events: no stage question, straight to the card', /pass to the Kleros team/.test(w.last().text) && !/Stage/.test(w.last().text), w.last().text);
+w.say('yes');
+check('typing yes sends it, to Wei Wei', to(w, 7).some(x => /New lead for you/.test(x.text)), to(w, 7));
 
 if (fails) { console.log(fails + ' bot test(s) failed.'); process.exit(1); }

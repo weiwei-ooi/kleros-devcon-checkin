@@ -60,3 +60,10 @@ columns changed, then Deploy › Manage deployments › edit › New version. `w
 messages stop arriving.
 
 Tests: `node tests/bot.test.js` (Telegram and Claude mocked).
+
+## Team members
+
+A teammate sends `/joinkleros` once; an admin approves them. The bot then trusts their numeric Telegram ID, so changing
+username is fine. To remove someone, take their username off the Routing tab (and `ADMINS`): access ends within 10 minutes.
+When a team member tests the bot as a visitor, the lead is marked 🧪 Test and comes back only to them. `/reset` makes the
+bot forget them as a visitor (team access stays).
